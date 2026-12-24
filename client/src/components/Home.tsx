@@ -3,7 +3,16 @@ import { Handshake, User } from "lucide-react";
 import { useAuth } from "../authStore";
 import { useRoom } from "../store";
 import { RulesModal } from "./RulesModal";
-import { fetchActiveRooms, fetchRecentRooms, type ActiveRoom, type RecentRoom } from "../lib/roomsApi";
+import {
+  fetchActiveRooms,
+  fetchRecentFinishedGames,
+  fetchRecentRooms,
+  type ActiveRoom,
+  type FinishedGame,
+  type RecentRoom,
+} from "../lib/roomsApi";
+import { HoleBreakdownModal } from "./HoleBreakdownModal";
+import { isTopClearOn, setTopClear } from "../lib/topClear";
 
 const PHASE_LABEL: Record<string, string> = {
   lobby: "Setting up",
@@ -11,6 +20,12 @@ const PHASE_LABEL: Record<string, string> = {
   puttoff: "Putt-off",
   celebration: "Just finished",
 };
+
+function formatFinishedDate(value: string): string {
+  const d = new Date(value.includes("T") ? value : `${value.replace(" ", "T")}Z`);
+  if (Number.isNaN(d.getTime())) return value;
+  return d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+}
 
 export function Home({
   onViewStandings,
@@ -44,8 +59,11 @@ export function Home({
   // games" for everyone before the real list ever has a chance to load.
   const [recentRoomsLoaded, setRecentRoomsLoaded] = useState(false);
   const [activeRooms, setActiveRooms] = useState<ActiveRoom[]>([]);
+  const [finishedGames, setFinishedGames] = useState<FinishedGame[]>([]);
+  const [openFinishedGame, setOpenFinishedGame] = useState<FinishedGame | null>(null);
   const [rejoiningCode, setRejoiningCode] = useState<string | null>(null);
   const [confirmingSignOut, setConfirmingSignOut] = useState(false);
+  const [topClear, setTopClearState] = useState(isTopClearOn());
 
   // A bare click no longer signs out immediately — the button arms itself
   // for a few seconds and a second click confirms, so a fat-fingered tap
@@ -78,6 +96,9 @@ export function Home({
     fetchActiveRooms()
       .then(setActiveRooms)
       .catch(() => setActiveRooms([]));
+    fetchRecentFinishedGames()
+      .then(setFinishedGames)
+      .catch(() => setFinishedGames([]));
   }, []);
 
   // The startup screen never lists more than this many rooms in total across
@@ -121,7 +142,7 @@ export function Home({
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-primary-50 to-white dark:from-primary-950 dark:to-neutral-950 flex flex-col p-4">
-      <div className="flex items-center justify-end gap-2 pt-2 pb-6 sm:pb-10">
+      <div className="flex items-center justify-end gap-2 pt-[calc(0.5rem+var(--status-clear))] pb-6 sm:pb-10">
         <button
           type="button"
           onClick={() => setShowRules(true)}
@@ -231,6 +252,36 @@ export function Home({
           </div>
         )}
 
+        {finishedGames.length > 0 && (
+          <div className="space-y-1.5">
+            <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">
+              Recent finished games
+            </p>
+            <div className="space-y-1.5">
+              {finishedGames.map((g) => (
+                <button
+                  key={g.id}
+                  type="button"
+                  onClick={() => setOpenFinishedGame(g)}
+                  className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700 px-3 py-2 text-left hover:bg-neutral-50 dark:hover:bg-neutral-800"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-semibold truncate">{g.course}</span>
+                    <span className="shrink-0 text-xs font-medium text-neutral-500 dark:text-neutral-400">
+                      {formatFinishedDate(g.date)}
+                    </span>
+                  </div>
+                  <div className="text-xs text-neutral-500 dark:text-neutral-400 truncate mt-0.5">
+                    {g.gameMode === "scorecard" || g.winners.length === 0
+                      ? g.players.map((p) => `${p.name} ${p.strokes}`).join(" · ")
+                      : `${g.winners.join(" & ")} won · ${g.players.map((p) => p.name).join(", ")}`}
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
         <div className="flex gap-2">
           {(["create", "join"] as const).map((m) => (
             <button
@@ -322,9 +373,31 @@ export function Home({
         >
           View standings & history
         </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setTopClear(!topClear);
+            setTopClearState(!topClear);
+          }}
+          className="w-full text-xs text-neutral-400 dark:text-neutral-500 hover:text-primary-600 dark:hover:text-primary-400 py-0.5"
+        >
+          {topClear
+            ? "Extra space at the top is on (this device only) — tap to turn off"
+            : "Clock or Wi-Fi covering the top buttons? Tap to add space at the top (this device only)"}
+        </button>
       </form>
 
       {showRules && <RulesModal onClose={() => setShowRules(false)} />}
+      {openFinishedGame && (
+        <HoleBreakdownModal
+          course={openFinishedGame.course}
+          players={openFinishedGame.players.map((p) => p.name)}
+          holes={openFinishedGame.holes}
+          showPoints={openFinishedGame.gameMode !== "scorecard"}
+          onClose={() => setOpenFinishedGame(null)}
+        />
+      )}
     </div>
   );
 }

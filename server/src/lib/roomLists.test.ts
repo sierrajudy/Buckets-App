@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createRoom } from "../rooms/roomStore.js";
-import { selectWatchableRooms } from "./roomLists.js";
+import { roundInvolvesAnyone, selectWatchableRooms } from "./roomLists.js";
 import type { Room, RoomPhase } from "../rooms/types.js";
 
 function roomAt(phase: RoomPhase, createdAt: number, connected = true): Room {
@@ -43,5 +43,21 @@ describe("selectWatchableRooms", () => {
     const live = roomAt("playing", 1);
     const finished = Array.from({ length: 8 }, (_, i) => roomAt("celebration", 100 + i));
     expect(selectWatchableRooms([...finished, live])).toEqual([live]);
+  });
+});
+
+describe("roundInvolvesAnyone", () => {
+  const names = new Set(["Me", "Friend"]);
+
+  it("matches a round the user played", () => {
+    expect(roundInvolvesAnyone(["Me", "Stranger"], names)).toBe(true);
+  });
+
+  it("matches a round only a friend played", () => {
+    expect(roundInvolvesAnyone(["Friend", "Stranger"], names)).toBe(true);
+  });
+
+  it("ignores rounds between strangers", () => {
+    expect(roundInvolvesAnyone(["Stranger", "Other"], names)).toBe(false);
   });
 });

@@ -1,4 +1,5 @@
 import { getStoredToken } from "./authApi";
+import type { HoleResult, RoundPlayerSummary } from "../types";
 
 export interface RecentRoom {
   code: string;
@@ -43,4 +44,25 @@ export async function fetchActiveRooms(): Promise<ActiveRoom[]> {
   if (!token) return [];
   const res = await fetch("/api/rooms/active", { headers: { Authorization: `Bearer ${token}` } });
   return parse<ActiveRoom[]>(res);
+}
+
+/** A finished round for Home's "Recent finished games" — see
+ * GET /api/my-rounds/recent-finished. */
+export interface FinishedGame {
+  id: string;
+  date: string;
+  course: string;
+  gameMode: string;
+  youPlayed: boolean;
+  winners: string[];
+  players: RoundPlayerSummary[];
+  holes: HoleResult[];
+}
+
+/** The last 5 finished rounds that you or one of your friends played in. */
+export async function fetchRecentFinishedGames(): Promise<FinishedGame[]> {
+  const token = getStoredToken();
+  if (!token) return [];
+  const res = await fetch("/api/my-rounds/recent-finished", { headers: { Authorization: `Bearer ${token}` } });
+  return parse<FinishedGame[]>(res);
 }

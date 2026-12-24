@@ -140,7 +140,7 @@ export function Lobby({
 
   return (
     <div
-      className={`min-h-screen px-4 pb-36 sm:pb-52 pt-[calc(env(safe-area-inset-top)+1rem)] relative ${
+      className={`min-h-screen px-4 pb-36 sm:pb-52 pt-[calc(env(safe-area-inset-top)+1rem+var(--status-clear))] relative ${
         isHighLow
           ? "bg-gradient-to-b from-sky-400 via-amber-200 to-orange-400"
           : isWolf

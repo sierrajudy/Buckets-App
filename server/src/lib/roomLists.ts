@@ -15,3 +15,11 @@ export function selectWatchableRooms(rooms: Room[], limit: number = MAX_ROOMS_LI
     .sort((a, b) => b.createdAt - a.createdAt)
     .slice(0, limit);
 }
+
+/** Whether a finished round belongs on someone's "recent finished games":
+ * they played in it, or a friend of theirs did. Rounds only record players by
+ * name (not account id), so this matches on names — same as every other
+ * round-history lookup. */
+export function roundInvolvesAnyone(roundPlayers: string[], names: Set<string>): boolean {
+  return roundPlayers.some((name) => names.has(name));
+}

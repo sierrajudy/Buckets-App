@@ -47,7 +47,7 @@ export function FriendProfile({
   const earnedCount = achievements?.achievements.filter((a) => a.earned).length ?? 0;
 
   return (
-    <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 p-4">
+    <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 p-4 pt-[calc(1rem+var(--status-clear))]">
       <div className="max-w-4xl mx-auto space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-3">

@@ -1,7 +1,8 @@
 import { Router } from "express";
 import { db } from "../db.js";
 import { bearerToken, getUserById, getUserByToken } from "../lib/auth.js";
-import { areFriends } from "../lib/friends.js";
+import { areFriends, getFriends } from "../lib/friends.js";
+import { MAX_ROOMS_LISTED, roundInvolvesAnyone } from "../lib/roomLists.js";
 import type { GameMode, HoleResult } from "../rooms/types.js";
 
 export const myRoundsRouter = Router();
@@ -130,6 +131,56 @@ myRoundsRouter.get("/with/:friendUserId", async (req, res) => {
     const players: string[] = JSON.parse(raw.players as string);
     if (!players.includes(user.name) || !players.includes(friend.name)) continue;
     rows.push(buildRow(raw, user.name));
+  }
+
+  res.json(rows);
+});
+
+/** A finished round as shown on Home's "Recent finished games" — everyone's
+ * totals rather than one player's point of view, since the round might be a
+ * friend's and not the signed-in user's own. */
+export interface FinishedGameSummary {
+  id: string;
+  date: string;
+  course: string;
+  gameMode: GameMode;
+  /** True when the signed-in user was one of the players (vs. just a friend). */
+  youPlayed: boolean;
+  winners: string[];
+  players: RoundPlayerSummary[];
+  holes: HoleResult[];
+}
+
+/** The most recent finished rounds (max 5) that the signed-in user or any of
+ * their friends played in, newest first. Friend-scoped on purpose: this is
+ * other people's results, so it only ever includes people they've added. */
+myRoundsRouter.get("/recent-finished", async (req, res) => {
+  const user = await getUserByToken(bearerToken(req));
+  if (!user) return res.status(401).json({ error: "Not signed in." });
+
+  const friends = await getFriends(user.id);
+  const names = new Set<string>([user.name, ...friends.map((f) => f.name)]);
+
+  const result = await db.execute("SELECT * FROM rounds ORDER BY created_at DESC");
+  const rows: FinishedGameSummary[] = [];
+
+  for (const raw of result.rows as unknown as Record<string, unknown>[]) {
+    const players: string[] = JSON.parse(raw.players as string);
+    if (!roundInvolvesAnyone(players, names)) continue;
+    const holes: HoleResult[] = JSON.parse(raw.holes as string);
+    const totals: Record<string, number> = JSON.parse(raw.totals as string);
+    const winners: string[] = raw.winners ? JSON.parse(raw.winners as string) : [raw.winner as string];
+    rows.push({
+      id: raw.id as string,
+      date: raw.created_at as string,
+      course: raw.course as string,
+      gameMode: (raw.game_mode as GameMode | null) ?? "standard",
+      youPlayed: players.includes(user.name),
+      winners,
+      players: summarizePlayers(players, holes, totals, winners),
+      holes,
+    });
+    if (rows.length >= MAX_ROOMS_LISTED) break;
   }
 
   res.json(rows);

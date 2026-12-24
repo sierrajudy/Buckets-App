@@ -84,7 +84,7 @@ export function Friends({ onBack }: { onBack: () => void }) {
   }
 
   return (
-    <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 p-4">
+    <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 p-4 pt-[calc(1rem+var(--status-clear))]">
       <div className="max-w-2xl mx-auto space-y-4">
         <div className="flex items-center justify-between">
           <h1 className="text-2xl font-extrabold text-primary-700 dark:text-primary-400">Friends</h1>

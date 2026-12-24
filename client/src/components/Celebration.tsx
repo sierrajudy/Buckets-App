@@ -151,7 +151,7 @@ export function Celebration({
 
   return (
     <div
-      className={`min-h-screen relative overflow-hidden flex items-center justify-center px-4 pb-36 sm:pb-52 pt-[calc(env(safe-area-inset-top)+1rem)] ${
+      className={`min-h-screen relative overflow-hidden flex items-center justify-center px-4 pb-36 sm:pb-52 pt-[calc(env(safe-area-inset-top)+1rem+var(--status-clear))] ${
         isHighLow
           ? "bg-gradient-to-b from-sky-400 via-amber-200 to-orange-400"
           : isWolf

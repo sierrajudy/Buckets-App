@@ -8,6 +8,17 @@
  * adding that class to <html>. */
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* Extra space reserved at the very top of every screen. Zero for everyone by
+ * default; a per-device opt-in (see lib/topClear.ts and the link on Home)
+ * turns it on for phones whose clock / Wi-Fi indicator floats over the
+ * top-right buttons. Nobody else's layout changes. */
+:root {
+  --status-clear: 0px;
+}
+html.top-clear {
+  --status-clear: 4.5rem;
+}
+
 /* Semantic design tokens for UI chrome (buttons, banners, badges, links) —
  * NOT for illustration fills (avatar SVGs, backdrops, confetti), which stay
  * on Tailwind's raw palette since a fairway or a wolf's fur isn't "primary

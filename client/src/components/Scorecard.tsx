@@ -327,7 +327,7 @@ export function Scorecard() {
           </div>
         ))}
 
-      <header className="border-b border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 px-4 pb-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] sticky top-0 z-20">
+      <header className="border-b border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 px-4 pb-3 pt-[calc(env(safe-area-inset-top)+0.75rem+var(--status-clear))] sticky top-0 z-20">
         <div className="flex items-center justify-between max-w-2xl mx-auto -mx-1 max-[360px]:flex-wrap max-[360px]:gap-x-3">
           <button onClick={leaveRoom} className="text-sm text-neutral-500 hover:text-danger-500 py-2 px-1">
             Leave
