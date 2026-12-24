@@ -201,6 +201,21 @@ export function isNameTaken(room: Room, name: string): boolean {
   );
 }
 
+/** If `name` belongs to someone this in-progress round already knows about —
+ * they have a score, a wolf slot or a team spot recorded — returns the name
+ * exactly as the round stores it (scores are keyed by name), else null. */
+function nameFromRound(room: Room, name: string): string | null {
+  const lower = name.toLowerCase();
+  const known = new Set<string>();
+  for (const entry of Object.values(room.entries)) {
+    for (const key of Object.keys(entry.strokes)) known.add(key);
+  }
+  for (const n of room.wolfOrder ?? []) known.add(n);
+  for (const n of room.teams?.flat() ?? []) known.add(n);
+  for (const n of known) if (n.toLowerCase() === lower) return n;
+  return null;
+}
+
 export function joinRoom(room: Room, name: string, equippedCostume: string | null = null): Player | { error: string } {
   const trimmed = name.trim();
   if (!trimmed) return { error: "Name is required." };
@@ -220,6 +235,26 @@ export function joinRoom(room: Room, name: string, equippedCostume: string | nul
   }
 
   if (room.phase !== "lobby") {
+    // Someone who was dropped from a round that's still going (this used to
+    // happen whenever a player hit Leave mid-round) is put straight back in
+    // under the name their scores are already recorded against, rather than
+    // being shut out of their own game.
+    const earlierName = room.phase === "celebration" ? null : nameFromRound(room, trimmed);
+    if (earlierName && !isNameTaken(room, earlierName)) {
+      if (room.players.length >= 4) return { error: "Room is full (4 players max)." };
+      const returning: Player = {
+        id: uuid(),
+        name: earlierName,
+        avatar: nextFreeAvatar(room.players),
+        connected: true,
+        socketId: null,
+        handicap: 0,
+        equippedCostume,
+        isGuest: false,
+      };
+      room.players.push(returning);
+      return returning;
+    }
     return { error: "This round has already started." };
   }
 
@@ -531,6 +566,30 @@ export function startNewRound(room: Room): void {
   room.phase = "lobby";
   room.currentStep = 0;
   room.wolfOrder = null;
+}
+
+/** The "Leave" button. Before the round starts (or after it's over) that
+ * really does take a player off the roster. In the middle of a round it must
+ * NOT: their scores, wolf slot and team spot are all tied to them, so
+ * dropping them from the roster broke the round and locked them out of
+ * getting back in. There they're just marked disconnected — same as closing
+ * the app — and can walk back in with the room code or "Get back in". If the
+ * host is the one stepping out, hosting passes to someone still connected so
+ * the round can keep moving (the host's buttons would otherwise be stuck on a
+ * phone nobody's holding). */
+export function leaveRoomAsPlayer(room: Room, playerId: string): void {
+  if (room.phase !== "playing" && room.phase !== "puttoff") {
+    removePlayer(room, playerId);
+    return;
+  }
+  const player = room.players.find((p) => p.id === playerId);
+  if (!player) return;
+  player.connected = false;
+  player.socketId = null;
+  if (room.hostId === playerId) {
+    const successor = room.players.find((p) => p.id !== playerId && !p.isGuest && p.connected);
+    if (successor) room.hostId = successor.id;
+  }
 }
 
 export function removePlayer(room: Room, playerId: string): void {

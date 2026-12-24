@@ -10,7 +10,6 @@ import {
   getRoom,
   joinRoom,
   recomputeAndMaybeFinish,
-  removePlayer,
   removeSpectator,
   resolvePuttOff,
   serializeRoomState,
@@ -24,6 +23,7 @@ import {
   setTeams,
   setWolfChoice,
   setWolfOrder,
+  leaveRoomAsPlayer,
   spectateRoom,
   startGame,
   startNewRound,
@@ -292,7 +292,7 @@ export function registerRoomHandlers(io: Server) {
     socket.on("room:leave", () => {
       const room = data.roomCode ? getRoom(data.roomCode) : undefined;
       if (!room) return;
-      if (data.playerId) removePlayer(room, data.playerId);
+      if (data.playerId) leaveRoomAsPlayer(room, data.playerId);
       else if (data.spectatorId) removeSpectator(room, data.spectatorId);
       else return;
       socket.leave(room.code);

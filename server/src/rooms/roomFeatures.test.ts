@@ -6,6 +6,7 @@ import {
   canStart,
   createRoom,
   joinRoom,
+  leaveRoomAsPlayer,
   serializeRoomState,
   recomputeAndMaybeFinish,
   removePlayer,
@@ -216,5 +217,62 @@ describe("scorecard mode", () => {
     expect(round.losers).toEqual([]);
     expect(round.holeInOnePlayer).toBeNull();
     expect(round.puttOff.used).toBe(false);
+  });
+});
+
+describe("leaving and rejoining a round in progress", () => {
+  const three = ["A", "B", "C"];
+
+  function playing(names: string[]) {
+    const { room, players } = lobbyWith(names);
+    expect(startGame(room)).toBe(true);
+    return { room, players };
+  }
+
+  it("keeps a player on the roster (just disconnected) when they leave mid-round", () => {
+    const { room, players } = playing(three);
+    room.entries[1].strokes["B"] = 5;
+    leaveRoomAsPlayer(room, players[1].id);
+    expect(room.players.map((p) => p.name)).toEqual(three);
+    expect(room.players[1].connected).toBe(false);
+  });
+
+  it("lets them walk back in, with their score intact", () => {
+    const { room, players } = playing(three);
+    room.entries[1].strokes["B"] = 5;
+    leaveRoomAsPlayer(room, players[1].id);
+    const back = joinRoom(room, "B");
+    expect("error" in back).toBe(false);
+    expect(room.players).toHaveLength(3);
+    expect(room.entries[1].strokes["B"]).toBe(5);
+    expect(room.players[1].connected).toBe(true);
+  });
+
+  it("hands hosting to someone still connected when the host leaves mid-round", () => {
+    const { room, players } = playing(three);
+    leaveRoomAsPlayer(room, players[0].id);
+    expect(room.hostId).toBe(players[1].id);
+  });
+
+  it("still removes a player who leaves from the lobby", () => {
+    const { room, players } = lobbyWith(three);
+    leaveRoomAsPlayer(room, players[2].id);
+    expect(room.players.map((p) => p.name)).toEqual(["A", "B"]);
+  });
+
+  it("re-seats someone already dropped mid-round (an earlier Leave) by their recorded score", () => {
+    const { room, players } = playing(three);
+    room.entries[2].strokes["C"] = 4;
+    removePlayer(room, players[2].id); // the old behaviour of Leave
+    expect(room.players).toHaveLength(2);
+    const back = joinRoom(room, "c");
+    expect("error" in back).toBe(false);
+    expect(room.players.map((p) => p.name)).toEqual(["A", "B", "C"]); // original spelling kept
+  });
+
+  it("still turns away a stranger once the round has started", () => {
+    const { room } = playing(three);
+    const res = joinRoom(room, "Stranger");
+    expect(res).toEqual({ error: "This round has already started." });
   });
 });
