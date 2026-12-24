@@ -1,16 +1,28 @@
-import { useState } from "react";
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { ArrowDown, ArrowUp, GripVertical } from "lucide-react";
 import { AvatarIcon } from "./Avatars";
 import type { RoomState } from "../types";
 
-const ORDINALS = ["1st", "2nd", "3rd", "4th"];
+const ORDINALS = ["1st", "2nd", "3rd"];
 
-/** Lobby card for Wolf mode: who's wolf on the first hole, and the order
- * the role rotates in after that. Left alone, the server rolls a random
- * order when the round starts; the host can instead pick it by hand here
- * (and put it back to random if they change their mind). The server wipes a
- * hand-picked order whenever the roster changes, so it can never go stale
- * against who's actually in the room. */
+/** The lobby list is the TEE-OFF order, top to bottom. The server stores the
+ * wolf rotation instead: who's wolf on the first hole played, then the next,
+ * and so on. The wolf tees off last, so the bottom of the list is wolf on
+ * the opening hole, then it passes to the top of the list and works down:
+ * list [A, B, C, D] <-> rotation [D, A, B, C]. */
+function toWolfRotation(tee: string[]): string[] {
+  return [tee[3], tee[0], tee[1], tee[2]];
+}
+function toTeeOrder(rotation: string[]): string[] {
+  return [rotation[1], rotation[2], rotation[3], rotation[0]];
+}
+
+/** Lobby card for Wolf mode: the host drags players (or taps the arrows) into
+ * the order they'll tee off — whoever ends up at the bottom is wolf on the
+ * opening hole. Untouched, it's simply the order people joined the room in
+ * (last to join is wolf first). The server wipes a hand-picked order whenever
+ * the roster changes, so it can never go stale against who's actually in the
+ * room, and it can be changed any time before the round starts. */
 export function WolfOrderPicker({
   state,
   isHost,
@@ -22,6 +34,21 @@ export function WolfOrderPicker({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // While a row is being dragged the list re-sorts live from this local copy;
+  // it's only sent to the server once the player lets go.
+  const [dragName, setDragName] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string[] | null>(null);
+  const previewRef = useRef<string[] | null>(null);
+  const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+
+  // The drag is tracked on `window` rather than on the row itself: re-sorting
+  // moves the dragged row around in the page, and the browser drops a pointer
+  // capture on any element that moves, which used to strand the drag.
+  const dragRef = useRef<{ name: string; start: string[] } | null>(null);
+  const applyRef = useRef(apply);
+  applyRef.current = apply;
+  const cleanupRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => cleanupRef.current?.(), []);
 
   const cardCls = "bg-black/30 backdrop-blur-sm rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4";
 
@@ -33,23 +60,80 @@ export function WolfOrderPicker({
     );
   }
 
-  const order = state.wolfOrder;
+  const tee = state.wolfOrder ? toTeeOrder(state.wolfOrder) : state.players.map((p) => p.name);
+  const shown = preview ?? tee;
+  const isCustom = state.wolfOrder !== null;
 
-  async function apply(next: string[] | null) {
+  async function apply(nextTee: string[] | null) {
     setBusy(true);
     setError(null);
-    const res = await onSetOrder(next);
+    const res = await onSetOrder(nextTee ? toWolfRotation(nextTee) : null);
     setBusy(false);
     if (!res.ok) setError(res.error || "Couldn't set the wolf order.");
   }
 
   function move(index: number, delta: -1 | 1) {
-    if (!order) return;
     const target = index + delta;
-    if (target < 0 || target >= order.length) return;
-    const next = [...order];
+    if (target < 0 || target >= tee.length) return;
+    const next = [...tee];
     [next[index], next[target]] = [next[target], next[index]];
     apply(next);
+  }
+
+  /** Where the dragged row belongs for a pointer at `clientY`: just below
+   * however many of the other rows' midpoints the pointer has passed. */
+  function indexFor(name: string, clientY: number, list: string[]): number {
+    let idx = 0;
+    for (const other of list) {
+      if (other === name) continue;
+      const el = rowRefs.current[other];
+      if (!el) continue;
+      const r = el.getBoundingClientRect();
+      if (clientY > r.top + r.height / 2) idx += 1;
+    }
+    return idx;
+  }
+
+  function onPointerDown(e: React.PointerEvent<HTMLDivElement>, name: string) {
+    if (!isHost || busy || dragRef.current) return;
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    e.preventDefault();
+    dragRef.current = { name, start: tee };
+    previewRef.current = tee;
+    setDragName(name);
+    setPreview(tee);
+
+    function onMove(ev: PointerEvent) {
+      const drag = dragRef.current;
+      const current = previewRef.current;
+      if (!drag || !current) return;
+      const without = current.filter((n) => n !== drag.name);
+      const idx = indexFor(drag.name, ev.clientY, current);
+      const next = [...without.slice(0, idx), drag.name, ...without.slice(idx)];
+      if (next.some((n, i) => n !== current[i])) {
+        previewRef.current = next;
+        setPreview(next);
+      }
+    }
+    function finish() {
+      cleanupRef.current?.();
+      const drag = dragRef.current;
+      const finalOrder = previewRef.current;
+      dragRef.current = null;
+      previewRef.current = null;
+      setDragName(null);
+      setPreview(null);
+      if (drag && finalOrder && finalOrder.some((n, i) => n !== drag.start[i])) applyRef.current(finalOrder);
+    }
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", finish);
+    window.addEventListener("pointercancel", finish);
+    cleanupRef.current = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", finish);
+      window.removeEventListener("pointercancel", finish);
+      cleanupRef.current = null;
+    };
   }
 
   function avatarFor(name: string) {
@@ -59,76 +143,83 @@ export function WolfOrderPicker({
   return (
     <div className={cardCls}>
       <div className="text-sm font-semibold text-white mb-1">🐺 Wolf order</div>
+      <p className="text-xs text-white/70 mb-3">
+        {isHost
+          ? "Drag players into the order they'll tee off. Whoever's at the bottom is the wolf on the opening hole, then it passes to the top of the list and works down. You can change this any time before the round starts."
+          : "The host picks the tee-off order. Whoever's at the bottom is the wolf on the opening hole, then it passes to the top and works down."}
+      </p>
 
-      {!order ? (
-        <>
-          <p className="text-xs text-white/70">
-            {isHost
-              ? "Left as is, the first wolf is picked at random when the round starts."
-              : "The first wolf is picked at random when the round starts, unless the host sets an order."}
-          </p>
-          {isHost && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => apply(state.players.map((p) => p.name))}
-              className="mt-3 rounded-lg border border-white/40 text-white hover:bg-white/10 disabled:opacity-50 px-3 py-2 text-sm font-semibold"
+      <div className="space-y-2">
+        {shown.map((name, i) => {
+          const isWolf = i === shown.length - 1;
+          const dragging = dragName === name;
+          return (
+            <div
+              key={name}
+              ref={(el) => {
+                rowRefs.current[name] = el;
+              }}
+              className={`flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors ${
+                dragging ? "bg-white/25 ring-2 ring-white/60 shadow-lg" : isWolf ? "bg-indigo-400/20" : "bg-white/5"
+              }`}
             >
-              Choose the order myself
-            </button>
-          )}
-        </>
-      ) : (
-        <>
-          <p className="text-xs text-white/70 mb-3">
-            {isHost
-              ? "Whoever's first is wolf on the opening hole, then it passes down the list and loops back around."
-              : "The host set the wolf order. First is wolf on the opening hole, then it passes down the list."}
-          </p>
-          <div className="space-y-2">
-            {order.map((name, i) => (
-              <div key={name} className="flex items-center gap-2 rounded-lg px-2 py-1.5 bg-white/5">
-                <span className="w-8 shrink-0 text-xs font-bold uppercase tracking-wide text-white/70">
-                  {ORDINALS[i]}
+              {/* The drag handle is the whole left side — grip, avatar and name.
+                  touch-none stops the page scrolling away under a finger that
+                  started on it; the rest of the row still scrolls normally. */}
+              <div
+                className={`flex items-center gap-2 flex-1 min-w-0 select-none ${
+                  isHost ? "cursor-grab active:cursor-grabbing touch-none" : ""
+                }`}
+                onPointerDown={(e) => onPointerDown(e, name)}
+              >
+                {isHost && <GripVertical size={16} className="text-white/50 shrink-0" aria-hidden />}
+                <span className="w-9 shrink-0 text-xs font-bold uppercase tracking-wide text-white/70">
+                  {isWolf ? "🐺" : ORDINALS[i]}
                 </span>
                 <AvatarIcon avatar={avatarFor(name)} className="w-7 h-7 shrink-0" />
-                <span className="text-sm font-medium text-white truncate flex-1">{name}</span>
-                {isHost && (
-                  <span className="flex items-center gap-1 shrink-0">
-                    <button
-                      type="button"
-                      disabled={busy || i === 0}
-                      onClick={() => move(i, -1)}
-                      aria-label={`Move ${name} up`}
-                      className="rounded-md border border-white/30 text-white disabled:opacity-30 hover:bg-white/10 p-1.5"
-                    >
-                      <ArrowUp size={14} aria-hidden />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy || i === order.length - 1}
-                      onClick={() => move(i, 1)}
-                      aria-label={`Move ${name} down`}
-                      className="rounded-md border border-white/30 text-white disabled:opacity-30 hover:bg-white/10 p-1.5"
-                    >
-                      <ArrowDown size={14} aria-hidden />
-                    </button>
+                <span className="text-sm font-medium text-white truncate">{name}</span>
+                {isWolf && (
+                  <span className="shrink-0 rounded-full bg-indigo-300/30 text-indigo-100 text-[10px] font-bold uppercase tracking-wide px-2 py-0.5">
+                    Wolf
                   </span>
                 )}
               </div>
-            ))}
-          </div>
-          {isHost && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => apply(null)}
-              className="mt-3 text-xs font-semibold text-white/70 hover:text-white underline underline-offset-2 disabled:opacity-50"
-            >
-              Back to random
-            </button>
-          )}
-        </>
+              {isHost && (
+                <span className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    disabled={busy || i === 0}
+                    onClick={() => move(i, -1)}
+                    aria-label={`Move ${name} up`}
+                    className="rounded-md border border-white/30 text-white disabled:opacity-30 hover:bg-white/10 p-1.5"
+                  >
+                    <ArrowUp size={14} aria-hidden />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy || i === shown.length - 1}
+                    onClick={() => move(i, 1)}
+                    aria-label={`Move ${name} down`}
+                    className="rounded-md border border-white/30 text-white disabled:opacity-30 hover:bg-white/10 p-1.5"
+                  >
+                    <ArrowDown size={14} aria-hidden />
+                  </button>
+                </span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {isHost && isCustom && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => apply(null)}
+          className="mt-3 text-xs font-semibold text-white/70 hover:text-white underline underline-offset-2 disabled:opacity-50"
+        >
+          Reset to the order everyone joined in
+        </button>
       )}
 
       {error && <p className="text-xs text-danger-400 mt-2">{error}</p>}

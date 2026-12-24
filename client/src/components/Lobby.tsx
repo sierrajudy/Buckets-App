@@ -20,11 +20,11 @@ import { fetchFriendsOverview } from "../lib/friendsApi";
 import type { GameMode } from "../types";
 
 const GAME_MODES: { key: GameMode; label: string; blurb: string }[] = [
-  { key: "standard", label: "Buckets", blurb: "2-4 players, free-for-all points" },
+  { key: "scorecard", label: "📋 Digital Scorecard", blurb: "1-4 players, just keep score" },
+  { key: "standard", label: "Buckets", blurb: "2-4 Players, Match Play" },
   { key: "highlow", label: "High Low", blurb: "4 players, 2v2 team match play" },
   { key: "wolf", label: "🐺 Wolf", blurb: "4 players, a rotating wolf, beware!" },
   { key: "baseball", label: "⚾ Baseball", blurb: "3 players, 5-3-1 points per hole" },
-  { key: "scorecard", label: "📋 Scorecard", blurb: "1-4 players, no game — just keep score" },
 ];
 
 export function Lobby({
@@ -225,20 +225,20 @@ export function Lobby({
         <div className={`${cardBgCls} rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4`}>
           <div className={`text-sm font-semibold ${labelCls} mb-3`}>Game mode</div>
           {isHost ? (
-            <div className="grid grid-cols-2 gap-2">
+            <div className="flex flex-col gap-2">
               {GAME_MODES.map((mode) => (
                 <button
                   key={mode.key}
                   type="button"
                   onClick={() => setGameMode(mode.key)}
-                  className={`text-left rounded-xl border-2 p-3 transition-colors ${
+                  className={`w-full flex items-center justify-between gap-3 text-left rounded-xl border-2 px-4 py-3 transition-colors ${
                     state.gameMode === mode.key
                       ? "border-primary-600 bg-primary-50 dark:bg-primary-950"
                       : "border-transparent bg-neutral-50 dark:bg-neutral-800 hover:border-primary-300"
                   }`}
                 >
-                  <div className="font-semibold text-sm">{mode.label}</div>
-                  <div className="text-xs text-neutral-500 mt-0.5">{mode.blurb}</div>
+                  <div className="font-semibold text-sm shrink-0">{mode.label}</div>
+                  <div className="text-xs text-neutral-500 text-right">{mode.blurb}</div>
                 </button>
               ))}
             </div>

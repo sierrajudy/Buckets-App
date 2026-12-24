@@ -158,7 +158,7 @@ export interface RoomState {
   gameMode: GameMode;
   teams: Teams | null;
   /** In the lobby: the host's hand-picked wolf order, or null while it's
-   * still left to chance. Once the round's running it's the real rotation. */
+   * still the default (the roster's own order, last player wolf first). Once the round's running it's the real rotation. */
   wolfOrder: [string, string, string, string] | null;
   sideGames: SideGames;
 }

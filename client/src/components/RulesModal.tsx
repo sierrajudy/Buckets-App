@@ -6,7 +6,7 @@ const MODE_LABELS: Record<GameMode, string> = {
   highlow: "High Low",
   wolf: "🐺 Wolf",
   baseball: "⚾ Baseball",
-  scorecard: "📋 Scorecard",
+  scorecard: "📋 Digital Scorecard",
 };
 
 const ALL_MODES: GameMode[] = ["standard", "highlow", "wolf", "baseball", "scorecard"];
@@ -178,8 +178,9 @@ export function RulesModal({ onClose, initialMode = "standard" }: { onClose: () 
               <ul className="list-disc pl-5 space-y-1">
                 <li>
                   4 players only. There are no fixed teams — instead, the{" "}
-                  <span className="font-semibold">wolf</span> rotates every hole: the host can set the order in the
-                  lobby, otherwise it's assigned randomly on the first hole — then in order after that. No buckets or PG&amp;E in this mode.
+                  <span className="font-semibold">wolf</span> rotates every hole: the host drags players into the
+                  tee-off order in the lobby and whoever's at the bottom is wolf on the first hole (left alone, it's the
+                  order everyone joined in) — then it passes to the top of the list and works down. No buckets or PG&amp;E in this mode.
                 </li>
                 <li>
                   The wolf hits last, then decides whether to{" "}
@@ -209,7 +210,7 @@ export function RulesModal({ onClose, initialMode = "standard" }: { onClose: () 
 
           {mode === "scorecard" && (
             <section className="space-y-1.5">
-              <h3 className="font-bold text-neutral-900 dark:text-white">📋 Scorecard</h3>
+              <h3 className="font-bold text-neutral-900 dark:text-white">📋 Digital Scorecard</h3>
               <ul className="list-disc pl-5 space-y-1">
                 <li>
                   Not a game — just a digital scorecard for your phone. Anywhere from 1 to 4 players, no points, no

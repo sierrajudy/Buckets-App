@@ -246,9 +246,9 @@ export interface Room {
   teams: Teams | null;
   /** "wolf" mode only — the fixed 4-name rotation for the whole round. The
    * host can set it by hand in the lobby (see setWolfOrder); if they leave
-   * it alone it's rolled once when the round starts instead: a random
-   * player for the first hole played, then the other three in the room's
-   * roster order after that. Either way it's fixed from then on. The wolf
+   * it alone it's fixed once when the round starts from the roster's own
+   * order: the last player is wolf on the first hole played, then the first,
+   * second and third. Either way it's fixed from then on. The wolf
    * for the Nth hole played is wolfOrder[N % 4]. */
   wolfOrder: [string, string, string, string] | null;
   sideGames: SideGames;

@@ -74,14 +74,15 @@ describe("wolf order", () => {
     expect(room.wolfOrder).toBeNull();
   });
 
-  it("falls back to a random order (still a valid rotation) when never set", () => {
+  it("falls back to the roster order, last player wolf first, when never set", () => {
     const { room } = lobbyWith(four);
     setGameMode(room, "wolf");
     expect(startGame(room)).toBe(true);
-    expect([...(room.wolfOrder ?? [])].sort()).toEqual(four);
+    // Roster A,B,C,D: D tees off last so D is wolf on hole 1, then A, B, C.
+    expect(room.wolfOrder).toEqual(["D", "A", "B", "C"]);
   });
 
-  it("can be put back to random with null", () => {
+  it("can be put back to the default with null", () => {
     const { room } = lobbyWith(four);
     setGameMode(room, "wolf");
     setWolfOrder(room, ["D", "C", "B", "A"]);

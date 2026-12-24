@@ -448,8 +448,8 @@ function isValidWolfOrder(room: Room, order: readonly string[] | null | undefine
 
 /** Host-only, "wolf" mode only, lobby only: sets who's wolf on the first
  * hole played and the order it rotates in after that — a permutation of the
- * room's 4 players. Passing null puts it back to "decide at random when the
- * round starts". An order that isn't exactly the current roster is rejected
+ * room's 4 players. Passing null puts it back to the default, the roster's
+ * own order (see buildWolfOrder). An order that isn't exactly the current roster is rejected
  * rather than half-applied. */
 export function setWolfOrder(room: Room, order: string[] | null): boolean {
   if (room.phase !== "lobby" || room.gameMode !== "wolf") return false;
@@ -497,15 +497,15 @@ export function canStart(room: Room): boolean {
   return room.players.length >= 2 && room.players.length <= 4;
 }
 
-/** The fallback when the host never set a wolf order by hand: a random
- * player for the first hole played, then the room's other three in roster
- * order after that — decided once at round start so it stays stable across
- * every re-render and reconnect instead of being re-rolled on each state
- * computation. */
+/** The fallback when the host never set a wolf order by hand: the room's
+ * roster order is treated as the tee-off order, and the LAST player in it is
+ * wolf on the opening hole (the wolf tees off last, like real Wolf), then it
+ * passes to the first player and works down the list. Deterministic on
+ * purpose — it's exactly what the lobby's order list shows before the host
+ * touches it, so what they see is what they get. */
 function buildWolfOrder(room: Room): [string, string, string, string] {
   const names = playerNames(room);
-  const offset = Math.floor(Math.random() * 4);
-  return [0, 1, 2, 3].map((i) => names[(offset + i) % 4]) as [string, string, string, string];
+  return [names[3], names[0], names[1], names[2]];
 }
 
 export function startGame(room: Room): boolean {
@@ -516,8 +516,8 @@ export function startGame(room: Room): boolean {
   room.predictions = {};
   room.phase = "playing";
   room.currentStep = 0;
-  // A hand-picked order wins; it's only ever random when the host left it
-  // alone (or it somehow no longer matches the roster).
+  // A hand-picked order wins; otherwise it's the roster's own order (see
+  // buildWolfOrder) — also used if a stored order no longer matches.
   room.wolfOrder =
     room.gameMode !== "wolf" ? null : isValidWolfOrder(room, room.wolfOrder) ? room.wolfOrder : buildWolfOrder(room);
   return true;
