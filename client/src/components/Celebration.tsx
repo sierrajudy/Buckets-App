@@ -12,6 +12,9 @@ import { WolfBackdrop } from "./WolfBackdrop";
 import { HighLowBackdrop } from "./HighLowBackdrop";
 import { BaseballBackdrop } from "./BaseballBackdrop";
 import { BucketsBackdrop } from "./BucketsBackdrop";
+import { ScorecardBackdrop } from "./ScorecardBackdrop";
+import { SCORECARD_BG_CLS, SCORECARD_CARD_CLS } from "../lib/scorecardTheme";
+import { formatToPar } from "../lib/golfFormat";
 
 const CONFETTI_COLORS = ["#facc15", "#22c55e", "#3b82f6", "#ef4444", "#a855f7", "#f97316"];
 
@@ -85,7 +88,8 @@ export function Celebration({
   const isWolf = round.gameMode === "wolf";
   const isBaseball = round.gameMode === "baseball";
   const isBuckets = round.gameMode === "standard";
-  const cardBgCls = "bg-black/30 backdrop-blur-sm";
+  const isScorecard = round.gameMode === "scorecard";
+  const cardBgCls = isScorecard ? SCORECARD_CARD_CLS : "bg-black/30 backdrop-blur-sm";
 
   const grossTotals: Record<string, number> = {};
   const netTotals: Record<string, number> = {};
@@ -111,6 +115,14 @@ export function Celebration({
     }
   }
   const hasBackNine = round.holes.some((h) => h.holeNumber > 9);
+  // A scorecard round's headline is each player's score itself: strokes, and
+  // how far over or under par that is across the holes actually scored.
+  function toParFor(name: string): number {
+    return round.holes.reduce((sum, h) => {
+      const st = h.strokes[name] ?? 0;
+      return st > 0 ? sum + (st - h.par) : sum;
+    }, 0);
+  }
 
   async function handleDeleteRound() {
     setDeleting(true);
@@ -146,15 +158,19 @@ export function Celebration({
             ? "bg-gradient-to-b from-slate-950 via-indigo-950 to-indigo-900"
             : isBaseball
               ? "bg-gradient-to-b from-slate-950 via-blue-950 to-slate-900"
-              : "bg-gradient-to-b from-slate-950 via-emerald-950 to-primary-950"
+              : isScorecard
+                ? SCORECARD_BG_CLS
+                : "bg-gradient-to-b from-slate-950 via-emerald-950 to-primary-950"
       }`}
     >
       {isWolf && <WolfBackdrop />}
       {isHighLow && <HighLowBackdrop />}
       {isBaseball && <BaseballBackdrop />}
       {isBuckets && <BucketsBackdrop />}
+      {isScorecard && <ScorecardBackdrop />}
       <div className="absolute inset-0 pointer-events-none">
-        {confetti.map((c) => (
+        {/* no party for a plain scorecard */}
+        {(isScorecard ? [] : confetti).map((c) => (
           <div
             key={c.id}
             style={{
@@ -265,6 +281,32 @@ export function Celebration({
               ))}
             </div>
           </div>
+        ) : isScorecard ? (
+          <div className={`${cardBgCls} rounded-2xl border border-emerald-700 p-5`}>
+            <div className="text-neutral-300 text-sm tracking-[0.3em] uppercase">Scorecard complete</div>
+            <div className="text-xs text-neutral-400 mt-1 mb-4">{round.course}</div>
+            <div className="space-y-2">
+              {[...round.players]
+                .sort((a, b) => grossTotals[a] - grossTotals[b])
+                .map((p) => {
+                  const diff = toParFor(p);
+                  return (
+                    <div key={p} className="flex items-center justify-between gap-3 text-left">
+                      <span className="flex items-center gap-2 min-w-0">
+                        <AvatarIcon avatar={avatarFor(p)} className="w-9 h-9 shrink-0" costume={costumeFor(p)} />
+                        <span className="text-lg font-bold text-white truncate">{p}</span>
+                      </span>
+                      <span className="shrink-0 text-right">
+                        <span className="text-2xl font-black text-yellow-300">{grossTotals[p]}</span>
+                        <span className="ml-2 text-sm text-neutral-300">
+                          {formatToPar(diff)}
+                        </span>
+                      </span>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
         ) : (
           <div>
             <div className="text-neutral-400 text-sm tracking-[0.3em] uppercase mb-2">Champion</div>
@@ -298,6 +340,7 @@ export function Celebration({
           </div>
         )}
 
+        {!isScorecard && (
         <div className={`${cardBgCls} border border-neutral-800 rounded-2xl p-5`}>
           <div className="text-sm text-neutral-400 mb-3">Final scores</div>
           <div className="space-y-1.5">
@@ -323,6 +366,7 @@ export function Celebration({
               ))}
           </div>
         </div>
+        )}
 
         {round.gameMode !== "highlow" && (
           <div className={`${cardBgCls} border border-neutral-800 rounded-2xl p-5`}>
@@ -414,7 +458,7 @@ export function Celebration({
         <div className="flex gap-2">
           <button
             onClick={onViewStandings}
-            className="flex-1 rounded-lg border border-neutral-700 text-neutral-200 hover:bg-neutral-800 py-2.5 font-semibold text-sm"
+            className={`flex-1 rounded-lg border border-neutral-700 text-neutral-200 hover:bg-neutral-800 py-2.5 font-semibold text-sm ${isScorecard ? SCORECARD_CARD_CLS : ""}`}
           >
             View standings
           </button>

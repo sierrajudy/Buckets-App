@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { socket } from "./lib/socket";
 import { enqueueScoreAction, flushScoreQueue } from "./lib/scoreQueue";
-import type { AvatarKey, GameMode, RoomState, Teams } from "./types";
+import type { AvatarKey, GameMode, RoomState, SideGames, Teams } from "./types";
 
 const SESSION_KEY = "buckets:session";
 
@@ -41,6 +41,8 @@ interface RoomContextValue {
   setCourse: (courseId: string) => void;
   setGameMode: (mode: GameMode) => void;
   setTeams: (teams: Teams) => Promise<AckResponse>;
+  setWolfOrder: (order: string[] | null) => Promise<AckResponse>;
+  setSideGames: (next: Partial<SideGames>) => void;
   setHandicap: (playerId: string, handicap: number) => void;
   startGame: () => Promise<AckResponse>;
   newRound: () => void;
@@ -208,6 +210,14 @@ export function RoomProvider({ children }: { children: ReactNode }) {
     return emitWithAck("room:setTeams", { teams });
   }
 
+  function setWolfOrder(order: string[] | null): Promise<AckResponse> {
+    return emitWithAck("room:setWolfOrder", { order });
+  }
+
+  function setSideGames(next: Partial<SideGames>) {
+    socket.emit("room:setSideGames", next);
+  }
+
   function setHandicap(playerId: string, handicap: number) {
     socket.emit("room:setHandicap", { playerId, handicap });
   }
@@ -308,6 +318,8 @@ export function RoomProvider({ children }: { children: ReactNode }) {
         setCourse,
         setGameMode,
         setTeams,
+        setWolfOrder,
+        setSideGames,
         setHandicap,
         startGame,
         newRound,

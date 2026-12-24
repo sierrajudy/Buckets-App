@@ -14,7 +14,7 @@ function sumStrokes(holes: HoleResult[], name: string): number {
   return holes.reduce((sum, h) => sum + (h.strokes[name] ?? 0), 0);
 }
 
-function HoleRow({ hole, players }: { hole: HoleResult; players: string[] }) {
+function HoleRow({ hole, players, showPoints }: { hole: HoleResult; players: string[]; showPoints: boolean }) {
   return (
     <tr className="border-b border-neutral-100 dark:border-neutral-800 last:border-0">
       <td className="px-3 py-2.5 font-semibold whitespace-nowrap">{hole.holeNumber}</td>
@@ -28,7 +28,7 @@ function HoleRow({ hole, players }: { hole: HoleResult; players: string[] }) {
           <td key={name} className={`px-3 py-2 text-center ${won ? "bg-primary-50 dark:bg-primary-950/40" : ""}`}>
             <div className="flex flex-col items-center leading-tight">
               <span className="font-bold">{strokes || "–"}</span>
-              {strokes > 0 && (
+              {showPoints && strokes > 0 && (
                 <span className="text-[10px] text-primary-600 dark:text-primary-400">
                   {pts > 0 ? `+${pts}` : "0"}
                 </span>
@@ -95,11 +95,14 @@ export function HoleBreakdownModal({
   course,
   players,
   holes,
+  showPoints = true,
   onClose,
 }: {
   course?: string | null;
   players: string[];
   holes: HoleResult[];
+  /** Off for a scorecard-mode round, where there are no points to show per hole. */
+  showPoints?: boolean;
   onClose: () => void;
 }) {
   const frontHoles = holes.filter((h) => h.holeNumber <= 9);
@@ -143,12 +146,12 @@ export function HoleBreakdownModal({
             <tbody>
               {hasBackNine && <SectionHeaderRow label="Front 9" columns={2 + players.length} />}
               {frontHoles.map((hole) => (
-                <HoleRow key={hole.holeNumber} hole={hole} players={players} />
+                <HoleRow key={hole.holeNumber} hole={hole} players={players} showPoints={showPoints} />
               ))}
               {hasBackNine && <SubtotalRow label="OUT" holes={frontHoles} players={players} />}
               {hasBackNine && <SectionHeaderRow label="Back 9" columns={2 + players.length} />}
               {backHoles.map((hole) => (
-                <HoleRow key={hole.holeNumber} hole={hole} players={players} />
+                <HoleRow key={hole.holeNumber} hole={hole} players={players} showPoints={showPoints} />
               ))}
               {hasBackNine && <SubtotalRow label="IN" holes={backHoles} players={players} />}
               <SubtotalRow label="Total" holes={holes} players={players} emphasize />

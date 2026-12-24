@@ -33,7 +33,13 @@ export const RecapCard = forwardRef<HTMLDivElement, { round: RoundSummary; playe
   function RecapCard({ round, players }, ref) {
     const avatarFor = (name: string) => players.find((p) => p.name === name)?.avatar ?? null;
     const costumeFor = (name: string) => players.find((p) => p.name === name)?.equippedCostume ?? null;
-    const biggestHole = findBiggestHole(round);
+    const isScorecard = round.gameMode === "scorecard";
+    // Points-based, so it means nothing in a scorecard-mode round.
+    const biggestHole = isScorecard ? null : findBiggestHole(round);
+    const strokesOf = (name: string) => round.holes.reduce((sum, h) => sum + (h.strokes[name] ?? 0), 0);
+    const toParOf = (name: string) =>
+      round.holes.reduce((sum, h) => ((h.strokes[name] ?? 0) > 0 ? sum + (h.strokes[name] - h.par) : sum), 0);
+    const fmtToPar = (n: number) => (n === 0 ? "E" : n > 0 ? `+${n}` : `${n}`);
     const isHighLow = round.gameMode === "highlow" && round.teams && round.highLow;
 
     return (
@@ -49,7 +55,9 @@ export const RecapCard = forwardRef<HTMLDivElement, { round: RoundSummary; playe
 
         <div className="text-center border-y border-white/15 py-4">
           <div className="text-sm text-emerald-300 uppercase tracking-widest">{round.course}</div>
-          {isHighLow && round.teams && round.highLow ? (
+          {isScorecard ? (
+            <div className="mt-2 text-2xl font-black text-yellow-300">📋 Scorecard</div>
+          ) : isHighLow && round.teams && round.highLow ? (
             <>
               <div className="mt-2 text-3xl font-black text-yellow-300">
                 {round.highLow.overall.winner !== null ? `${round.teams[round.highLow.overall.winner].join(" & ")} win!` : "It's a tie!"}
@@ -93,6 +101,28 @@ export const RecapCard = forwardRef<HTMLDivElement, { round: RoundSummary; playe
           </div>
         )}
 
+        {isScorecard && (
+          <div className="space-y-2">
+            <div className="text-xs font-bold text-emerald-300 uppercase tracking-widest">Strokes</div>
+            {[...round.players]
+              .sort((a, b) => strokesOf(a) - strokesOf(b))
+              .map((p) => (
+                <div key={p} className="flex items-center justify-between bg-white/5 rounded-lg px-3 py-2">
+                  <span className="flex items-center gap-2 text-sm">
+                    <span className="w-7 h-7 shrink-0">
+                      <AvatarIcon avatar={avatarFor(p)} className="w-full h-full" costume={costumeFor(p)} />
+                    </span>
+                    {p}
+                  </span>
+                  <span className="font-mono text-sm">
+                    {strokesOf(p)} <span className="text-emerald-300">({fmtToPar(toParOf(p))})</span>
+                  </span>
+                </div>
+              ))}
+          </div>
+        )}
+
+        {!isScorecard && (
         <div className="space-y-2">
           <div className="text-xs font-bold text-emerald-300 uppercase tracking-widest">Final scores</div>
           {[...round.players]
@@ -109,6 +139,7 @@ export const RecapCard = forwardRef<HTMLDivElement, { round: RoundSummary; playe
               </div>
             ))}
         </div>
+        )}
 
         {round.losers.length > 0 && (
           <div className="text-center text-sm text-warning-300">

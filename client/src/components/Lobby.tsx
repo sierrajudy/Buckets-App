@@ -5,9 +5,12 @@ import { AVATAR_KEYS, AVATAR_META, AvatarIcon, type AvatarKey } from "./Avatars"
 import { RulesModal } from "./RulesModal";
 import { CourseSearch } from "./CourseSearch";
 import { TeamPicker } from "./TeamPicker";
+import { WolfOrderPicker } from "./WolfOrderPicker";
 import { WolfBackdrop } from "./WolfBackdrop";
 import { HighLowBackdrop } from "./HighLowBackdrop";
 import { BucketsBackdrop } from "./BucketsBackdrop";
+import { ScorecardBackdrop } from "./ScorecardBackdrop";
+import { SCORECARD_BG_CLS, SCORECARD_CARD_CLS } from "../lib/scorecardTheme";
 import { BaseballBackdrop } from "./BaseballBackdrop";
 import { QuickAddFriendButton } from "./QuickAddFriendButton";
 import { WeatherChip } from "./WeatherChip";
@@ -21,6 +24,7 @@ const GAME_MODES: { key: GameMode; label: string; blurb: string }[] = [
   { key: "highlow", label: "High Low", blurb: "4 players, 2v2 team match play" },
   { key: "wolf", label: "🐺 Wolf", blurb: "4 players, a rotating wolf, beware!" },
   { key: "baseball", label: "⚾ Baseball", blurb: "3 players, 5-3-1 points per hole" },
+  { key: "scorecard", label: "📋 Scorecard", blurb: "1-4 players, no game — just keep score" },
 ];
 
 export function Lobby({
@@ -40,6 +44,8 @@ export function Lobby({
     setCourse,
     setGameMode,
     setTeams,
+    setWolfOrder,
+    setSideGames,
     setHandicap,
     startGame,
     leaveRoom,
@@ -70,17 +76,21 @@ export function Lobby({
   const isWolf = state?.gameMode === "wolf";
   const isBuckets = state?.gameMode === "standard";
   const isBaseball = state?.gameMode === "baseball";
+  const isScorecard = state?.gameMode === "scorecard";
   // How many players this mode needs exactly before it can start — null
   // for Buckets, which just needs 2-4 and has no single magic number.
   const requiredPlayers = isHighLow || isWolf ? 4 : isBaseball ? 3 : null;
   const requiredPlayersLabel = isHighLow ? "High Low" : isWolf ? "Wolf" : "Baseball";
+  // Everything else just needs 2-4 — except a plain scorecard, which is
+  // happy with a lone player keeping their own score.
+  const minPlayers = isScorecard ? 1 : 2;
   const highLowReady = isHighLow && state?.players.length === 4;
   // Every mode now has its own fixed background scene, so cards go
   // translucent everywhere to let it show through — a dark glass tint (not
   // a light one) keeps white title text legible no matter what's behind
   // it, including High Low's sky swinging from bright blue to dark
   // mountain silhouette.
-  const cardBgCls = "bg-black/30 backdrop-blur-sm";
+  const cardBgCls = isScorecard ? SCORECARD_CARD_CLS : "bg-black/30 backdrop-blur-sm";
   const labelCls = "text-white";
 
   // High Low always needs a valid 2v2 split to start. Rather than make the
@@ -107,7 +117,7 @@ export function Lobby({
       ? state.players.length === 4 && state.teams !== null
       : requiredPlayers !== null
         ? state.players.length === requiredPlayers
-        : state.players.length >= 2 && state.players.length <= 4);
+        : state.players.length >= minPlayers && state.players.length <= 4);
 
   async function handleStart() {
     setStarting(true);
@@ -137,12 +147,15 @@ export function Lobby({
             ? "bg-gradient-to-b from-slate-950 via-indigo-950 to-indigo-900"
             : isBaseball
               ? "bg-gradient-to-b from-slate-950 via-blue-950 to-slate-900"
-              : "bg-gradient-to-b from-slate-950 via-emerald-950 to-primary-950"
+              : isScorecard
+                ? SCORECARD_BG_CLS
+                : "bg-gradient-to-b from-slate-950 via-emerald-950 to-primary-950"
       }`}
     >
       {isWolf && <WolfBackdrop />}
       {isHighLow && <HighLowBackdrop />}
       {isBuckets && <BucketsBackdrop />}
+      {isScorecard && <ScorecardBackdrop />}
       {isBaseball && <BaseballBackdrop />}
       <div className="max-w-lg mx-auto space-y-4 relative z-10">
         {/* Extra vertical padding (beyond what the text itself needs) widens
@@ -241,6 +254,51 @@ export function Lobby({
             onSetTeams={(teams) => setTeams(teams)}
             onSetHandicap={(playerId, handicap) => setHandicap(playerId, handicap)}
           />
+        )}
+
+        {isWolf && <WolfOrderPicker state={state} isHost={isHost} onSetOrder={(order) => setWolfOrder(order)} />}
+
+        {isBuckets && (
+          <div className={`${cardBgCls} rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4`}>
+            <div className={`text-sm font-semibold ${labelCls} mb-1`}>Side games</div>
+            <p className="text-xs text-white/70 mb-3">
+              {isHost
+                ? "Switch off any side game your group isn't playing — it's locked in once the round starts."
+                : "The host picks which side games are in play. They're locked in once the round starts."}
+            </p>
+            <div className="space-y-2">
+              {(
+                [
+                  { key: "buckets", label: "🪣 Bucket challenge", blurb: "1 bonus point per hole" },
+                  { key: "pge", label: "⚡ PG&E challenge", blurb: "1 bonus point, optional per hole" },
+                ] as const
+              ).map(({ key, label, blurb }) => {
+                const on = state.sideGames[key];
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    disabled={!isHost}
+                    onClick={() => setSideGames({ [key]: !on })}
+                    aria-pressed={on}
+                    className="w-full flex items-center justify-between gap-3 rounded-xl bg-white/5 px-3 py-2.5 text-left disabled:cursor-default"
+                  >
+                    <span className="min-w-0">
+                      <span className="block text-sm font-semibold text-white">{label}</span>
+                      <span className="block text-xs text-white/60">{blurb}</span>
+                    </span>
+                    <span
+                      className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-bold ${
+                        on ? "bg-primary-600 text-white" : "bg-white/15 text-white/60"
+                      }`}
+                    >
+                      {on ? "On" : "Off"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
         )}
 
         <div className={`${cardBgCls} rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4`}>

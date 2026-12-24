@@ -54,7 +54,7 @@ export function RoundHistoryTable({ rows, emptyMessage }: { rows: RoundHistoryRo
             <tr
               key={r.id}
               className={`border-b border-neutral-100 dark:border-neutral-800 last:border-0 ${
-                r.won ? "bg-primary-50 dark:bg-primary-950/40" : ""
+                r.won && r.gameMode !== "scorecard" ? "bg-primary-50 dark:bg-primary-950/40" : ""
               }`}
             >
               <td className="px-3 py-2.5 whitespace-nowrap font-medium">{r.date === "now" ? "Today" : formatDate(r.date)}</td>
@@ -66,16 +66,22 @@ export function RoundHistoryTable({ rows, emptyMessage }: { rows: RoundHistoryRo
                   {r.holeStrokes[i] ?? "–"}
                 </td>
               ))}
-              <td className="px-3 py-2.5 text-right">{r.buckets}</td>
-              <td className="px-3 py-2.5 text-right">{r.pge}</td>
+              <td className="px-3 py-2.5 text-right">{r.gameMode === "scorecard" ? "–" : r.buckets}</td>
+              <td className="px-3 py-2.5 text-right">{r.gameMode === "scorecard" ? "–" : r.pge}</td>
               <td className="px-3 py-2.5 text-right">
                 {r.tiebreak === "won" && <span className="text-primary-600 font-semibold">Won</span>}
                 {r.tiebreak === "lost" && <span className="text-danger-500 font-semibold">Lost</span>}
                 {r.tiebreak === null && <span className="text-neutral-400">—</span>}
               </td>
               <td className="px-3 py-2.5 text-right font-bold">
-                {r.total}
-                {r.won && <span className="ml-1 text-primary-600">🏆</span>}
+                {r.gameMode === "scorecard" ? (
+                  <span className="text-xs font-semibold text-neutral-500">Scorecard</span>
+                ) : (
+                  <>
+                    {r.total}
+                    {r.won && <span className="ml-1 text-primary-600">🏆</span>}
+                  </>
+                )}
               </td>
             </tr>
             );

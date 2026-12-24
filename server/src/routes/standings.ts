@@ -35,6 +35,10 @@ standingsRouter.get("/", async (_req, res) => {
   }
 
   for (const raw of result.rows) {
+    // A scorecard-mode round is just people tracking their strokes — it has no
+    // winner, loser, or beers owed, so it has no business in a leaderboard
+    // built on those.
+    if (raw.game_mode === "scorecard") continue;
     const players: string[] = JSON.parse(raw.players as string);
     const holes: HoleResult[] = JSON.parse(raw.holes as string);
     const totals: Record<string, number> = JSON.parse(raw.totals as string);

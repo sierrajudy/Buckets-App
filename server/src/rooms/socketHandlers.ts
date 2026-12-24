@@ -20,8 +20,10 @@ import {
   setPlayerAvatar,
   setPlayerHandicap,
   setPrediction,
+  setSideGames,
   setTeams,
   setWolfChoice,
+  setWolfOrder,
   spectateRoom,
   startGame,
   startNewRound,
@@ -178,6 +180,23 @@ export function registerRoomHandlers(io: Server) {
       ack?.({ ok: true });
     });
 
+    socket.on("room:setSideGames", (payload: { buckets?: boolean; pge?: boolean }) => {
+      const room = data.roomCode ? getRoom(data.roomCode) : undefined;
+      if (!room || !isHost(room, data.playerId)) return;
+      if (setSideGames(room, { buckets: payload?.buckets, pge: payload?.pge })) broadcast(io, room);
+    });
+
+    socket.on("room:setWolfOrder", (payload: { order: string[] | null }, ack?: Ack) => {
+      const room = data.roomCode ? getRoom(data.roomCode) : undefined;
+      if (!room || !isHost(room, data.playerId)) return ack?.({ ok: false, error: "Only the host can set the wolf order." });
+      const order = payload?.order ?? null;
+      if (!setWolfOrder(room, order)) {
+        return ack?.({ ok: false, error: "The wolf order must be the room's 4 players, each exactly once." });
+      }
+      broadcast(io, room);
+      ack?.({ ok: true });
+    });
+
     socket.on("room:setHandicap", (payload: { playerId: string; handicap: number }) => {
       const room = data.roomCode ? getRoom(data.roomCode) : undefined;
       if (!room || !isHost(room, data.playerId)) return;
@@ -192,13 +211,18 @@ export function registerRoomHandlers(io: Server) {
         const error =
           room.gameMode === "highlow"
             ? "High Low needs exactly 4 players with teams set and an avatar each."
-            : "Need 2-4 players, each with an avatar chosen.";
+            : room.gameMode === "scorecard"
+              ? "Need 1-4 players, each with an avatar chosen."
+              : "Need 2-4 players, each with an avatar chosen.";
         return ack?.({ ok: false, error });
       }
       startGame(room);
       broadcast(io, room);
       ack?.({ ok: true });
-      notifyRoundStarted({ players: room.players.map((p) => p.name), course: room.course!, roomCode: room.code });
+      // A digital scorecard isn't a game anyone needs an invite to watch.
+      if (room.gameMode !== "scorecard") {
+        notifyRoundStarted({ players: room.players.map((p) => p.name), course: room.course!, roomCode: room.code });
+      }
     });
 
     socket.on("room:newRound", () => {
@@ -307,6 +331,7 @@ export function registerRoomHandlers(io: Server) {
       if (!room || !isPlayerInRoom(room, data.playerId) || room.phase !== "playing") {
         return ack?.({ ok: false, error: "Can't score right now." });
       }
+      if (!room.sideGames.buckets) return ack?.({ ok: false, error: "Buckets are turned off for this round." });
       const entry = room.entries[payload?.holeNumber];
       if (!entry) return ack?.({ ok: false, error: "Invalid hole." });
       entry.bucketWinners = entry.bucketWinners.includes(payload.targetName)
@@ -323,6 +348,7 @@ export function registerRoomHandlers(io: Server) {
       if (!room || !isPlayerInRoom(room, data.playerId) || room.phase !== "playing") {
         return ack?.({ ok: false, error: "Can't score right now." });
       }
+      if (!room.sideGames.pge) return ack?.({ ok: false, error: "PG&E is turned off for this round." });
       const entry = room.entries[payload?.holeNumber];
       if (!entry) return ack?.({ ok: false, error: "Invalid hole." });
       entry.pgeEnabled = Boolean(payload.enabled);
@@ -338,6 +364,7 @@ export function registerRoomHandlers(io: Server) {
       if (!room || !isPlayerInRoom(room, data.playerId) || room.phase !== "playing") {
         return ack?.({ ok: false, error: "Can't score right now." });
       }
+      if (!room.sideGames.pge) return ack?.({ ok: false, error: "PG&E is turned off for this round." });
       const entry = room.entries[payload?.holeNumber];
       if (!entry || !entry.pgeEnabled) return ack?.({ ok: false, error: "PG&E isn't enabled on this hole." });
       entry.pgeWinners = entry.pgeWinners.includes(payload.targetName)

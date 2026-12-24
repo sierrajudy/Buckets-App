@@ -7,6 +7,7 @@ import {
   type Player,
   type Room,
   type RoomStateForClient,
+  type SideGames,
   type Spectator,
   type Teams,
 } from "./types.js";
@@ -117,6 +118,9 @@ export function restoreRoomsFromSnapshots(snapshots: Room[]): void {
     for (const p of room.players) {
       if (p.isGuest === undefined) p.isGuest = false;
     }
+    // Rooms saved before side games became switchable have no sideGames at
+    // all — they were running with both on, so that's what they get back.
+    if (!room.sideGames) room.sideGames = { buckets: true, pge: true };
     rooms.set(room.code, room);
   }
 }
@@ -183,6 +187,7 @@ export function createRoom(hostName: string, equippedCostume: string | null = nu
     gameMode: "standard",
     teams: null,
     wolfOrder: null,
+    sideGames: { buckets: true, pge: true },
   };
   rooms.set(code, room);
   return { room, player };
@@ -233,6 +238,7 @@ export function joinRoom(room: Room, name: string, equippedCostume: string | nul
   };
   room.players.push(player);
   room.teams = null; // a new roster invalidates any prior team pairing
+  room.wolfOrder = null; // ...and any hand-picked wolf order
   // A lobby the host deliberately left down to zero players has no one left
   // for hostId to point to (removePlayer only hands it off when there's
   // still someone else in the room) — whoever joins next inherits it rather
@@ -268,7 +274,10 @@ export function addGuest(room: Room, name: string): Player | { error: string } {
     isGuest: true,
   };
   room.players.push(player);
-  if (room.phase === "lobby") room.teams = null;
+  if (room.phase === "lobby") {
+    room.teams = null;
+    room.wolfOrder = null;
+  }
   return player;
 }
 
@@ -327,7 +336,10 @@ export function addFriendToRoom(room: Room, friend: { name: string; equippedCost
       isGuest: false,
     };
     room.players.push(player);
-    if (room.phase === "lobby") room.teams = null;
+    if (room.phase === "lobby") {
+      room.teams = null;
+      room.wolfOrder = null;
+    }
     return { role: "player", player, alreadyPresent: false };
   }
 
@@ -403,9 +415,50 @@ export function setCourse(room: Room, courseId: string): boolean {
  * mode (or roster) it was never validated against. */
 export function setGameMode(room: Room, mode: GameMode): boolean {
   if (room.phase !== "lobby") return false;
-  if (mode !== "standard" && mode !== "highlow" && mode !== "wolf" && mode !== "baseball") return false;
+  if (mode !== "standard" && mode !== "highlow" && mode !== "wolf" && mode !== "baseball" && mode !== "scorecard") {
+    return false;
+  }
   room.gameMode = mode;
   room.teams = null;
+  room.wolfOrder = null;
+  return true;
+}
+
+/** Host-only, lobby only: turns Buckets mode's bucket and/or PG&E side game
+ * on or off for the whole round. Anything left out of `next` keeps its
+ * current setting. Locked once the round starts — flipping a side game off
+ * mid-round would silently orphan points that were already awarded. */
+export function setSideGames(room: Room, next: Partial<SideGames>): boolean {
+  if (room.phase !== "lobby") return false;
+  if (next.buckets !== undefined && typeof next.buckets !== "boolean") return false;
+  if (next.pge !== undefined && typeof next.pge !== "boolean") return false;
+  room.sideGames = {
+    buckets: next.buckets ?? room.sideGames.buckets,
+    pge: next.pge ?? room.sideGames.pge,
+  };
+  return true;
+}
+
+/** True if `order` is exactly the room's 4 current players, each once. */
+function isValidWolfOrder(room: Room, order: readonly string[] | null | undefined): order is [string, string, string, string] {
+  if (!order || order.length !== 4) return false;
+  const roster = new Set(playerNames(room));
+  return roster.size === 4 && new Set(order).size === 4 && order.every((n) => roster.has(n));
+}
+
+/** Host-only, "wolf" mode only, lobby only: sets who's wolf on the first
+ * hole played and the order it rotates in after that — a permutation of the
+ * room's 4 players. Passing null puts it back to "decide at random when the
+ * round starts". An order that isn't exactly the current roster is rejected
+ * rather than half-applied. */
+export function setWolfOrder(room: Room, order: string[] | null): boolean {
+  if (room.phase !== "lobby" || room.gameMode !== "wolf") return false;
+  if (order === null) {
+    room.wolfOrder = null;
+    return true;
+  }
+  if (!isValidWolfOrder(room, order)) return false;
+  room.wolfOrder = [order[0], order[1], order[2], order[3]];
   return true;
 }
 
@@ -436,13 +489,19 @@ export function canStart(room: Room): boolean {
   if (room.gameMode === "baseball") {
     return room.players.length === 3;
   }
+  // Scorecard mode is just a shared digital scorecard — anyone from a single
+  // player up to a full foursome, no game rules attached.
+  if (room.gameMode === "scorecard") {
+    return room.players.length >= 1 && room.players.length <= 4;
+  }
   return room.players.length >= 2 && room.players.length <= 4;
 }
 
-/** Wolf's rotation is fixed for the whole round: a random player for the
- * first hole played, then the room's other three in roster order after
- * that — decided once here so it stays stable across every re-render and
- * reconnect instead of being re-rolled on each state computation. */
+/** The fallback when the host never set a wolf order by hand: a random
+ * player for the first hole played, then the room's other three in roster
+ * order after that — decided once at round start so it stays stable across
+ * every re-render and reconnect instead of being re-rolled on each state
+ * computation. */
 function buildWolfOrder(room: Room): [string, string, string, string] {
   const names = playerNames(room);
   const offset = Math.floor(Math.random() * 4);
@@ -457,7 +516,10 @@ export function startGame(room: Room): boolean {
   room.predictions = {};
   room.phase = "playing";
   room.currentStep = 0;
-  room.wolfOrder = room.gameMode === "wolf" ? buildWolfOrder(room) : null;
+  // A hand-picked order wins; it's only ever random when the host left it
+  // alone (or it somehow no longer matches the roster).
+  room.wolfOrder =
+    room.gameMode !== "wolf" ? null : isValidWolfOrder(room, room.wolfOrder) ? room.wolfOrder : buildWolfOrder(room);
   return true;
 }
 
@@ -474,9 +536,12 @@ export function startNewRound(room: Room): void {
 export function removePlayer(room: Room, playerId: string): void {
   const wasHost = room.hostId === playerId;
   room.players = room.players.filter((p) => p.id !== playerId);
-  // Only invalidate teams pre-game — nulling them out from under an
-  // in-progress highlow round would break its scoring outright.
-  if (room.phase === "lobby") room.teams = null;
+  // Only invalidate teams / wolf order pre-game — nulling them out from
+  // under an in-progress round would break its scoring outright.
+  if (room.phase === "lobby") {
+    room.teams = null;
+    room.wolfOrder = null;
+  }
   // The host leaving (not just disconnecting — this is the deliberate
   // "Leave" action, which actually drops them from the roster) can't be
   // allowed to leave the room with no host at all: every host-gated action
@@ -559,6 +624,7 @@ export function setWolfChoice(room: Room, holeNumber: number, partner: string | 
 export async function recomputeAndMaybeFinish(room: Room): Promise<void> {
   if (room.phase !== "playing") return;
   if (room.gameMode === "highlow") return; // no putt-off in this mode — a tied overall match just stays tied
+  if (room.gameMode === "scorecard") return; // nothing to break a tie over — it's only keeping score
 
   const names = playerNames(room);
   const results = orderedResults(room);
@@ -619,7 +685,8 @@ async function finalizeAndPersist(
 
   room.finishedRound = round;
   room.phase = "celebration";
-  notifyStandings(round);
+  // Nothing to announce — a scorecard round just records the strokes.
+  if (room.gameMode !== "scorecard") notifyStandings(round);
 }
 
 /** Host-only: moves the room's shared "current hole" pointer forward, which
@@ -638,7 +705,8 @@ export async function advanceCurrentStep(room: Room, stepIndex: number): Promise
   if (!Number.isInteger(stepIndex) || stepIndex < 0 || stepIndex >= results.length) return false;
 
   const justLeft = results[stepIndex - 1];
-  if (room.gameMode !== "highlow" && justLeft && justLeft.holeInOnePlayers.length > 0) {
+  // A scorecard round has no match to win, so an ace there is just a great score.
+  if (room.gameMode !== "highlow" && room.gameMode !== "scorecard" && justLeft && justLeft.holeInOnePlayers.length > 0) {
     await finalizeAndPersist(room, results, { holeInOnePlayer: justLeft.holeInOnePlayers[0], puttOffWinner: null });
     return true;
   }
@@ -732,5 +800,7 @@ export function serializeRoomState(room: Room): RoomStateForClient {
     currentStep: room.currentStep,
     gameMode: room.gameMode,
     teams: room.teams,
+    wolfOrder: room.wolfOrder,
+    sideGames: room.sideGames,
   };
 }

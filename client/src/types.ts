@@ -20,7 +20,14 @@ export type AvatarKey = (typeof AVATAR_KEYS)[number];
 
 export type RoomPhase = "lobby" | "playing" | "puttoff" | "celebration";
 
-export type GameMode = "standard" | "highlow" | "wolf" | "baseball";
+export type GameMode = "standard" | "highlow" | "wolf" | "baseball" | "scorecard";
+
+/** Which of Buckets mode's two optional side games are in play this round —
+ * set by the host in the lobby, locked once the round starts. */
+export interface SideGames {
+  buckets: boolean;
+  pge: boolean;
+}
 
 /** Exactly two teams of two player names, fixed for the whole round. */
 export type Teams = [[string, string], [string, string]];
@@ -150,6 +157,10 @@ export interface RoomState {
   currentStep: number;
   gameMode: GameMode;
   teams: Teams | null;
+  /** In the lobby: the host's hand-picked wolf order, or null while it's
+   * still left to chance. Once the round's running it's the real rotation. */
+  wolfOrder: [string, string, string, string] | null;
+  sideGames: SideGames;
 }
 
 export interface StandingsRow {
@@ -186,6 +197,9 @@ export interface RoundHistoryRow {
   tiebreak: "won" | "lost" | null;
   total: number;
   won: boolean;
+  /** Which mode the round was played in — a scorecard-mode round has no winner, so
+   * it's left out of win counts and shown as just a score. */
+  gameMode: GameMode;
   players: RoundPlayerSummary[];
   holes: HoleResult[];
 }

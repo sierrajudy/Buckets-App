@@ -24,7 +24,18 @@ export type RoomPhase = "lobby" | "playing" | "puttoff" | "celebration";
  * "highlow" needed something to be named against). More modes land here
  * over time — each one is a distinct scoring engine in gameLogic.ts, kept
  * behind this single discriminant so the room/round shape stays uniform. */
-export type GameMode = "standard" | "highlow" | "wolf" | "baseball";
+export type GameMode = "standard" | "highlow" | "wolf" | "baseball" | "scorecard";
+
+/** Which of Buckets mode's two optional side games are in play for the
+ * round — chosen by the host in the lobby, locked once the round starts.
+ * Turning one off doesn't change how anything else is scored; it just means
+ * that side game can't be awarded (and isn't offered on the scorecard) for
+ * the whole round. Only meaningful in "standard" mode, the only mode with
+ * either side game on its scorecard. */
+export interface SideGames {
+  buckets: boolean;
+  pge: boolean;
+}
 
 /** Exactly two teams of two player names, fixed for the whole round. Only
  * meaningful when gameMode is "highlow". */
@@ -233,11 +244,14 @@ export interface Room {
    * whenever the mode changes or the roster changes, so a stale pairing
    * can never carry into a game with different players. */
   teams: Teams | null;
-  /** "wolf" mode only — the fixed 4-name rotation for the whole round,
-   * decided once when the round starts: a random player for the first hole
-   * played, then the other three in the room's roster order after that. The
-   * wolf for the Nth hole played is wolfOrder[N % 4]. */
+  /** "wolf" mode only — the fixed 4-name rotation for the whole round. The
+   * host can set it by hand in the lobby (see setWolfOrder); if they leave
+   * it alone it's rolled once when the round starts instead: a random
+   * player for the first hole played, then the other three in the room's
+   * roster order after that. Either way it's fixed from then on. The wolf
+   * for the Nth hole played is wolfOrder[N % 4]. */
   wolfOrder: [string, string, string, string] | null;
+  sideGames: SideGames;
 }
 
 export type PublicPlayer = Omit<Player, "socketId">;
@@ -270,4 +284,8 @@ export interface RoomStateForClient {
   currentStep: number;
   gameMode: GameMode;
   teams: Teams | null;
+  /** In the lobby: the host's hand-picked wolf order, or null while it's
+   * still left to chance. Once the round's running it's the real rotation. */
+  wolfOrder: [string, string, string, string] | null;
+  sideGames: SideGames;
 }

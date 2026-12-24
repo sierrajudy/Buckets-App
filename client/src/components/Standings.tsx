@@ -58,6 +58,14 @@ export function Standings({ onBack }: { onBack: () => void }) {
   const justFinished = state?.phase === "celebration" && Boolean(state.finishedRound);
   const lastGameIndex = justFinished ? 1 : 0;
   const lastGame = myRounds && myRounds.length > lastGameIndex ? myRounds[lastGameIndex] : null;
+  // What each table gets to show. A scorecard-mode round has no points, winner or side
+  // games — only strokes — and in Buckets mode the host can have switched a
+  // side game off, in which case its column would just be a wall of zeros.
+  // (The last round's own side-game settings aren't stored with it, so only
+  // scorecard mode is hidden there.)
+  const currentIsScorecard = state?.gameMode === "scorecard";
+  const currentIsBuckets = state?.gameMode === "standard";
+  const lastIsScorecard = lastGame?.gameMode === "scorecard";
 
   return (
     <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 p-4">
@@ -75,7 +83,14 @@ export function Standings({ onBack }: { onBack: () => void }) {
         {currentGamePlayers.length > 0 && (
           <div>
             <div className="text-sm font-semibold text-neutral-500 mb-2">Current Round</div>
-            <RoundSummaryTable date="now" course={state?.course} players={currentGamePlayers} />
+            <RoundSummaryTable
+              date="now"
+              course={state?.course}
+              players={currentGamePlayers}
+              showPoints={!currentIsScorecard}
+              showBuckets={!currentIsScorecard && (!currentIsBuckets || Boolean(state?.sideGames.buckets))}
+              showPge={!currentIsScorecard && (!currentIsBuckets || Boolean(state?.sideGames.pge))}
+            />
             {state && state.results.some((r) => Object.values(r.strokes).some((s) => s > 0)) && (
               <button
                 type="button"
@@ -95,7 +110,14 @@ export function Standings({ onBack }: { onBack: () => void }) {
           </div>
           {lastGame && (
             <>
-              <RoundSummaryTable date={lastGame.date} course={lastGame.course} players={lastGame.players} />
+              <RoundSummaryTable
+                date={lastGame.date}
+                course={lastGame.course}
+                players={lastGame.players}
+                showPoints={!lastIsScorecard}
+                showBuckets={!lastIsScorecard}
+                showPge={!lastIsScorecard}
+              />
               <button
                 type="button"
                 onClick={() => setShowLastBreakdown(true)}
@@ -176,6 +198,7 @@ export function Standings({ onBack }: { onBack: () => void }) {
           course={state.course}
           players={state.players.map((p) => p.name)}
           holes={state.results}
+          showPoints={!currentIsScorecard}
           onClose={() => setShowCurrentBreakdown(false)}
         />
       )}
@@ -185,6 +208,7 @@ export function Standings({ onBack }: { onBack: () => void }) {
           course={lastGame.course}
           players={lastGame.players.map((p) => p.name)}
           holes={lastGame.holes}
+          showPoints={!lastIsScorecard}
           onClose={() => setShowLastBreakdown(false)}
         />
       )}

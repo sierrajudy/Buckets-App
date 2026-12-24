@@ -35,15 +35,40 @@ function AppShell() {
   const [showPartyIntro, setShowPartyIntro] = useState(false);
   const aceShownRef = useRef(false);
   const partyShownRef = useRef(false);
+  // True once this page has watched the current room actually being played.
+  // The celebration intro (clubhouse party / ace drop) is a reward for being
+  // there when the round finishes — not something to replay every time the
+  // app is reopened on a room that finished hours ago and happens to still
+  // be sitting on its results screen.
+  const watchedLiveRef = useRef(false);
 
   const holeInOnePlayer = state?.finishedRound?.holeInOnePlayer ?? null;
+  const phase = state?.phase;
+  const finishedMode = state?.finishedRound?.gameMode;
 
   useEffect(() => {
-    if (state?.phase !== "celebration") {
+    if (!phase) {
+      watchedLiveRef.current = false;
       aceShownRef.current = false;
       partyShownRef.current = false;
       return;
     }
+    if (phase === "playing" || phase === "puttoff") watchedLiveRef.current = true;
+    if (phase === "lobby") watchedLiveRef.current = false;
+    if (phase !== "celebration") {
+      aceShownRef.current = false;
+      partyShownRef.current = false;
+      return;
+    }
+    // Already on the results when this page opened (a reload, a reopened
+    // tab, joining a finished room): count the intro as seen and skip it.
+    if (!watchedLiveRef.current) {
+      aceShownRef.current = true;
+      partyShownRef.current = true;
+      return;
+    }
+    // A plain digital scorecard isn't a game — no celebration at all.
+    if (finishedMode === "scorecard") return;
     if (holeInOnePlayer) {
       if (!aceShownRef.current) {
         aceShownRef.current = true;
@@ -53,7 +78,7 @@ function AppShell() {
       partyShownRef.current = true;
       setShowPartyIntro(true);
     }
-  }, [state?.phase, holeInOnePlayer]);
+  }, [phase, holeInOnePlayer, finishedMode]);
 
   /** Everything below is gated behind auth/connection already being settled
    * (see the early returns in the outer component). Pulled into its own

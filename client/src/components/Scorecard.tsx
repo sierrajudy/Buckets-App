@@ -9,10 +9,14 @@ import { SyncStatusBanner } from "./SyncStatusBanner";
 import { AddFriendToRoundButton } from "./AddFriendToRoundButton";
 import { EmojiReactionBar } from "./EmojiReactionBar";
 import { PredictionPicker } from "./PredictionPicker";
+import { PlayerScorecardModal } from "./PlayerScorecardModal";
+import { formatToPar } from "../lib/golfFormat";
 import { WolfBackdrop } from "./WolfBackdrop";
 import { WolfHoleTransition, pickWolfTransitionVariant, type WolfTransitionVariant } from "./WolfHoleTransition";
 import { HighLowBackdrop } from "./HighLowBackdrop";
 import { BucketsBackdrop } from "./BucketsBackdrop";
+import { ScorecardBackdrop } from "./ScorecardBackdrop";
+import { SCORECARD_BG_CLS, SCORECARD_CARD_CLS } from "../lib/scorecardTheme";
 import { BaseballBackdrop } from "./BaseballBackdrop";
 import { countPendingMatches, getLatestPendingPayload, onPendingCountChange } from "../lib/scoreQueue";
 import type { AvatarKey, HoleResult } from "../types";
@@ -115,6 +119,8 @@ export function Scorecard() {
   const [wolfTransitionVariant, setWolfTransitionVariant] = useState<WolfTransitionVariant>("cart-course");
   const [confirming, setConfirming] = useState(false);
   const [showEndConfirm, setShowEndConfirm] = useState(false);
+  // Name of the player whose full scorecard popup is open, if any.
+  const [scorecardFor, setScorecardFor] = useState<string | null>(null);
   const [ending, setEnding] = useState(false);
   const [finishError, setFinishError] = useState<string | null>(null);
   // Doesn't read the count itself — just a tick to force this component to
@@ -127,8 +133,10 @@ export function Scorecard() {
   const prevStepIndex = useRef(stepIndex);
   const resultsRef = useRef(results);
   const playersRef = useRef(players);
+  const gameModeRef = useRef(state?.gameMode);
   resultsRef.current = results;
   playersRef.current = players;
+  gameModeRef.current = state?.gameMode;
   const CART_DURATION_MS = 3200;
 
   // Only animate the cart on a forward move — the host advancing, a guest
@@ -142,7 +150,10 @@ export function Scorecard() {
     const prev = prevStepIndex.current;
     prevStepIndex.current = stepIndex;
     if (stepIndex <= prev) return;
-    setHeckleMessage(computeHeckle(resultsRef.current[stepIndex - 1], playersRef.current));
+    // The sideline heckler belongs to the game — a plain scorecard has none.
+    setHeckleMessage(
+      gameModeRef.current === "scorecard" ? null : computeHeckle(resultsRef.current[stepIndex - 1], playersRef.current),
+    );
     setWolfTransitionVariant(pickWolfTransitionVariant());
     setShowBallRoll(true);
     // High Low's 4 golfers fire in a staggered "cannon" (see DrivingRange),
@@ -168,6 +179,12 @@ export function Scorecard() {
   const isWolf = state.gameMode === "wolf";
   const isBuckets = state.gameMode === "standard";
   const isBaseball = state.gameMode === "baseball";
+  const isScorecard = state.gameMode === "scorecard";
+  // Buckets mode's two side games can each be switched off by the host in
+  // the lobby — everything below that offers or shows one checks these, not
+  // just isBuckets.
+  const bucketsOn = isBuckets && state.sideGames.buckets;
+  const pgeOn = isBuckets && state.sideGames.pge;
   // Any real player can enter scores now, not just the host — only a
   // spectator (or someone with no seat in this room at all) is locked out.
   // Room-level controls (ending/finishing the round, which hole the group
@@ -188,7 +205,7 @@ export function Scorecard() {
   // holeWinners has 2 names whenever a High Low team wins the hole outright
   // (not a tie, unlike standard mode where >1 winner only happens on a
   // split) — so the crown/tied-hole flourishes below are standard-mode only.
-  const leader = isHighLow ? null : computeLeader(totals, players);
+  const leader = isHighLow || isScorecard ? null : computeLeader(totals, players);
   // Shown next to points in the Running score card below — knowing your
   // stroke count mid-round (not just points) is the same thing a paper
   // scorecard already gives you for free.
@@ -196,11 +213,20 @@ export function Scorecard() {
     acc[p.name] = results.reduce((sum, r) => sum + (r.strokes[p.name] ?? 0), 0);
     return acc;
   }, {});
-  const tiedHole = isHighLow ? false : isWolf ? result.wolf?.outcome === "tie" : result.holeWinners.length > 1;
+  // Strokes over/under par across only the holes a player has scored — what
+  // a scorecard-mode round shows in place of points.
+  const runningToPar = players.reduce<Record<string, number>>((acc, p) => {
+    acc[p.name] = results.reduce((sum, r) => {
+      const st = r.strokes[p.name] ?? 0;
+      return st > 0 ? sum + (st - r.par) : sum;
+    }, 0);
+    return acc;
+  }, {});
+  const tiedHole = isHighLow || isScorecard ? false : isWolf ? result.wolf?.outcome === "tie" : result.holeWinners.length > 1;
   // Baseball has no birdie/eagle bonus at all — the badge still shows for
   // the flair, just without a point value that would otherwise be a lie.
-  const birdieBonusLabel = isHighLow ? "+0.5 pt" : isWolf ? "×2 pts" : isBaseball ? "" : "+1 pt";
-  const eagleBonusLabel = isHighLow ? "+1 pt" : isWolf ? "×3 pts" : isBaseball ? "" : "+2 pts";
+  const birdieBonusLabel = isHighLow ? "+0.5 pt" : isWolf ? "×2 pts" : isBaseball || isScorecard ? "" : "+1 pt";
+  const eagleBonusLabel = isHighLow ? "+1 pt" : isWolf ? "×3 pts" : isBaseball || isScorecard ? "" : "+2 pts";
   // Every mode gets its own bolder, high-contrast card look — a solid
   // color border instead of a plain neutral gray — so all three read as
   // visually distinct at a glance.
@@ -216,7 +242,7 @@ export function Scorecard() {
   // a light one) keeps white title text legible no matter what's behind
   // it, including High Low's sky swinging from bright blue to dark
   // mountain silhouette.
-  const cardBgCls = "bg-black/30 backdrop-blur-sm";
+  const cardBgCls = isScorecard ? SCORECARD_CARD_CLS : "bg-black/30 backdrop-blur-sm";
   const themedTitleCls = "text-white";
   const themedSubCls = "text-white/70";
   const wolfName = result.wolf?.wolfName;
@@ -247,12 +273,15 @@ export function Scorecard() {
             ? "bg-gradient-to-b from-slate-950 via-indigo-950 to-indigo-900"
             : isBaseball
               ? "bg-gradient-to-b from-slate-950 via-blue-950 to-slate-900"
-              : "bg-gradient-to-b from-slate-950 via-emerald-950 to-primary-950"
+              : isScorecard
+                ? SCORECARD_BG_CLS
+                : "bg-gradient-to-b from-slate-950 via-emerald-950 to-primary-950"
       }`}
     >
       {isWolf && <WolfBackdrop />}
       {isHighLow && <HighLowBackdrop />}
       {isBuckets && <BucketsBackdrop />}
+      {isScorecard && <ScorecardBackdrop />}
       {isBaseball && <BaseballBackdrop />}
       {showBallRoll &&
         (isWolf ? (
@@ -299,7 +328,7 @@ export function Scorecard() {
         ))}
 
       <header className="border-b border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 px-4 pb-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] sticky top-0 z-20">
-        <div className="flex items-center justify-between max-w-2xl mx-auto -mx-1">
+        <div className="flex items-center justify-between max-w-2xl mx-auto -mx-1 max-[360px]:flex-wrap max-[360px]:gap-x-3">
           <button onClick={leaveRoom} className="text-sm text-neutral-500 hover:text-danger-500 py-2 px-1">
             Leave
           </button>
@@ -615,7 +644,14 @@ export function Scorecard() {
                       costume={p.equippedCostume}
                     />
                     <span className={`font-semibold ${themedTitleCls}`}>
-                      {p.name}
+                      <button
+                        type="button"
+                        onClick={() => setScorecardFor(p.name)}
+                        title={`See ${p.name}'s full scorecard`}
+                        className="font-semibold underline decoration-white/30 decoration-dotted underline-offset-4 hover:decoration-white"
+                      >
+                        {p.name}
+                      </button>
                       {p.id === me?.id && <span className="font-normal text-white/60"> (you)</span>}
                       {p.isGuest && (
                         <span
@@ -632,9 +668,15 @@ export function Scorecard() {
                       </span>
                     )}
                   </div>
-                  <span className="text-sm font-semibold text-primary-300">
-                    +{result.totalPoints[p.name] ?? 0} pts
-                  </span>
+                  {isScorecard ? (
+                    strokes > 0 && (
+                      <span className="text-sm font-semibold text-primary-300">{formatToPar(strokes - result.par)}</span>
+                    )
+                  ) : (
+                    <span className="text-sm font-semibold text-primary-300">
+                      +{result.totalPoints[p.name] ?? 0} pts
+                    </span>
+                  )}
                 </div>
 
                 <div className="flex items-center gap-3 mb-3">
@@ -668,8 +710,9 @@ export function Scorecard() {
                   </div>
                 </div>
 
-                {isBuckets && (
+                {(bucketsOn || (pgeOn && pgeEnabled)) && (
                   <div className="flex flex-wrap gap-4">
+                    {bucketsOn && (
                     <label
                       className={`flex items-center gap-2 text-sm text-white ${canScore ? "cursor-pointer" : "cursor-default opacity-70"}`}
                     >
@@ -688,7 +731,8 @@ export function Scorecard() {
                       </span>
                       Won bucket
                     </label>
-                    {pgeEnabled && (
+                    )}
+                    {pgeOn && pgeEnabled && (
                       <label
                         className={`flex items-center gap-2 text-sm text-white ${canScore ? "cursor-pointer" : "cursor-default opacity-70"}`}
                       >
@@ -715,7 +759,7 @@ export function Scorecard() {
           })}
         </div>
 
-        {isBuckets && (
+        {pgeOn && (
           <label
             className={`flex items-center gap-2 text-sm text-white px-1 ${canScore ? "cursor-pointer" : "cursor-default opacity-70"}`}
           >
@@ -765,15 +809,31 @@ export function Scorecard() {
                     badge={statusBadgeFor(p.name)}
                     costume={p.equippedCostume}
                   />
-                  <span className="text-sm text-white">{p.name}</span>
-                  <span className="text-lg font-extrabold text-primary-300">
-                    {totals[p.name] ?? 0}
-                  </span>
-                  <span className="text-xs text-white/50">pts</span>
-                  <span className="text-sm font-semibold text-white/80 ml-1">
-                    {runningStrokes[p.name] ?? 0}
-                  </span>
-                  <span className="text-xs text-white/50">strokes</span>
+                  <button
+                    type="button"
+                    onClick={() => setScorecardFor(p.name)}
+                    title={`See ${p.name}'s full scorecard`}
+                    className="text-sm text-white underline decoration-white/30 decoration-dotted underline-offset-4 hover:decoration-white"
+                  >
+                    {p.name}
+                  </button>
+                  {isScorecard ? (
+                    <>
+                      <span className="text-lg font-extrabold text-primary-300">{runningStrokes[p.name] ?? 0}</span>
+                      <span className="text-xs text-white/50">strokes</span>
+                      <span className="text-sm font-semibold text-white/80 ml-1">
+                        {formatToPar(runningToPar[p.name] ?? 0)}
+                      </span>
+                      <span className="text-xs text-white/50">vs par</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className="text-lg font-extrabold text-primary-300">{totals[p.name] ?? 0}</span>
+                      <span className="text-xs text-white/50">pts</span>
+                      <span className="text-sm font-semibold text-white/80 ml-1">{runningStrokes[p.name] ?? 0}</span>
+                      <span className="text-xs text-white/50">strokes</span>
+                    </>
+                  )}
                 </div>
               ))}
             </div>
@@ -782,25 +842,31 @@ export function Scorecard() {
 
         {isSpectator ? (
           <div className="space-y-3">
-            <PredictionPicker />
+            {/* Nothing to predict in a one-player round. */}
+            {!isScorecard && <PredictionPicker />}
             <EmojiReactionBar />
           </div>
         ) : (
-          state.spectators.length > 0 && <PredictionPicker readOnly />
+          !isScorecard && state.spectators.length > 0 && <PredictionPicker readOnly />
         )}
 
         {finishError && (
-          <div className="rounded-lg border border-danger-400 bg-danger-950/40 text-danger-200 text-sm px-3 py-2.5 mb-2">
+          <div className="rounded-lg border border-danger-400 bg-danger-950/90 text-danger-200 text-sm px-3 py-2.5 mb-2">
             {finishError}
           </div>
         )}
 
-        <div className="flex gap-2 pb-6">
+        {/* On very narrow screens (a folded phone's cover display, say) four
+            buttons can't share one row without squeezing Back out of reach,
+            so they wrap into two rows of two — Back/Next on top. At 360px
+            and wider (every ordinary phone) this is the same single row it
+            always was. */}
+        <div className="flex gap-2 pb-6 max-[360px]:flex-wrap">
           <button
             type="button"
             disabled={stepIndex === 0}
             onClick={() => setStepIndex((i) => Math.max(0, i - 1))}
-            className={`flex-1 rounded-lg border ${cardBorderCls} text-white py-2.5 font-semibold text-sm disabled:opacity-40`}
+            className={`flex-1 max-[360px]:basis-[45%] max-[360px]:order-1 rounded-lg border ${cardBorderCls} ${isScorecard ? SCORECARD_CARD_CLS : ""} text-white py-2.5 font-semibold text-sm disabled:opacity-40`}
           >
             Back
           </button>
@@ -808,7 +874,7 @@ export function Scorecard() {
             <button
               type="button"
               onClick={() => setShowEndConfirm(true)}
-              className={`shrink-0 rounded-lg border ${isHighLow ? "border-danger-600" : "border-danger-300 dark:border-danger-900"} text-danger-600 dark:text-danger-400 px-3 py-2.5 font-semibold text-sm hover:bg-danger-50 dark:hover:bg-danger-950/40`}
+              className={`shrink-0 max-[360px]:grow max-[360px]:basis-[45%] max-[360px]:order-3 rounded-lg border ${isHighLow ? "border-danger-600" : "border-danger-300 dark:border-danger-900"} text-danger-600 dark:text-danger-400 px-3 py-2.5 font-semibold text-sm hover:bg-danger-50 dark:hover:bg-danger-950/40`}
             >
               End Game
             </button>
@@ -817,7 +883,7 @@ export function Scorecard() {
             type="button"
             onClick={() => window.location.reload()}
             title="Reload if the game stops updating (e.g. after switching apps)"
-            className={`shrink-0 rounded-lg border ${cardBorderCls} text-white px-3 py-2.5 font-semibold text-sm hover:bg-white/10`}
+            className={`shrink-0 max-[360px]:grow max-[360px]:basis-[45%] max-[360px]:order-4 rounded-lg border ${cardBorderCls} ${isScorecard ? SCORECARD_CARD_CLS : ""} text-white px-3 py-2.5 font-semibold text-sm hover:bg-white/10`}
           >
             Refresh
           </button>
@@ -834,17 +900,17 @@ export function Scorecard() {
                     setConfirming(false);
                     if (!res.ok) setFinishError(res.error);
                   }}
-                  className={`flex-1 rounded-lg border bg-primary-600 hover:bg-primary-700 disabled:opacity-60 text-white py-2.5 font-semibold text-sm ${isHighLow ? "border-primary-800" : "border-transparent"}`}
+                  className={`flex-1 max-[360px]:basis-[45%] max-[360px]:order-2 rounded-lg border bg-primary-600 hover:bg-primary-700 disabled:opacity-60 text-white py-2.5 font-semibold text-sm ${isHighLow ? "border-primary-800" : "border-transparent"}`}
                 >
                   {confirming ? "Finishing…" : "Confirm & Finish Round"}
                 </button>
               ) : (
-                <div className="flex-1 flex items-center justify-center text-xs text-neutral-400 text-center px-2">
+                <div className={`flex-1 max-[360px]:basis-[45%] max-[360px]:order-2 flex items-center justify-center text-xs ${isScorecard ? "text-neutral-700" : "text-neutral-400"} text-center px-2`}>
                   Waiting for host to confirm the round…
                 </div>
               )
             ) : (
-              <div className="flex-1 flex items-center justify-center text-xs text-neutral-400 text-center px-2">
+              <div className={`flex-1 max-[360px]:basis-[45%] max-[360px]:order-2 flex items-center justify-center text-xs ${isScorecard ? "text-neutral-700" : "text-neutral-400"} text-center px-2`}>
                 Enter every score to finish
               </div>
             )
@@ -857,13 +923,26 @@ export function Scorecard() {
                 setStepIndex(next);
                 if (isHost) setCurrentStep(next);
               }}
-              className={`flex-1 rounded-lg border bg-primary-600 hover:bg-primary-700 disabled:opacity-40 text-white py-2.5 font-semibold text-sm ${isHighLow ? "border-primary-800" : "border-transparent"}`}
+              className={`flex-1 max-[360px]:basis-[45%] max-[360px]:order-2 rounded-lg border bg-primary-600 hover:bg-primary-700 disabled:opacity-40 text-white py-2.5 font-semibold text-sm ${isHighLow ? "border-primary-800" : "border-transparent"}`}
             >
               Next hole
             </button>
           )}
         </div>
       </div>
+
+      {scorecardFor && (
+        <PlayerScorecardModal
+          name={scorecardFor}
+          avatar={players.find((p) => p.name === scorecardFor)?.avatar ?? null}
+          costume={players.find((p) => p.name === scorecardFor)?.equippedCostume ?? null}
+          course={state.course}
+          holes={results}
+          currentHoleNumber={result.holeNumber}
+          showPoints={!isScorecard}
+          onClose={() => setScorecardFor(null)}
+        />
+      )}
 
       {showEndConfirm && (
         <div

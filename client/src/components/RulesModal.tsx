@@ -6,9 +6,10 @@ const MODE_LABELS: Record<GameMode, string> = {
   highlow: "High Low",
   wolf: "🐺 Wolf",
   baseball: "⚾ Baseball",
+  scorecard: "📋 Scorecard",
 };
 
-const ALL_MODES: GameMode[] = ["standard", "highlow", "wolf", "baseball"];
+const ALL_MODES: GameMode[] = ["standard", "highlow", "wolf", "baseball", "scorecard"];
 
 /** Opens straight to whichever mode is passed in (the room's currently
  * selected game mode, when there is one) instead of dumping every mode's
@@ -62,7 +63,9 @@ export function RulesModal({ onClose, initialMode = "standard" }: { onClose: () 
               <li>One round covers all 18 holes of whichever course the host picks.</li>
               <li>One person hosts each round and enters everyone's strokes as you play — ideally the host rotates each time you golf, so everyone gets a turn.</li>
               <li>Everyone else can watch the scorecard live on their own phone as the host updates it.</li>
-              <li>Loser (or losers, if more than one player is tied for last) buys the beers.</li>
+              {mode !== "scorecard" && (
+                <li>Loser (or losers, if more than one player is tied for last) buys the beers.</li>
+              )}
             </ul>
           </section>
 
@@ -88,13 +91,14 @@ export function RulesModal({ onClose, initialMode = "standard" }: { onClose: () 
                     just the hole winner.
                   </li>
                   <li>
-                    <span className="font-semibold">Bucket challenge</span> — worth 1 bonus point. The host picks
+                    <span className="font-semibold">Bucket challenge</span> — worth 1 bonus point (the host can switch
+                    it off in the lobby before the round starts). The host picks
                     anything nearby to serve as the "bucket" (a real bucket, a divot, a sprinkler head, whatever's
                     around) and everyone chips or putts at it; winner gets the point.
                   </li>
                   <li>
                     <span className="font-semibold">PG&amp;E challenge</span> — worth 1 more bonus point, optional
-                    per hole. The host invents whatever creative challenge they want on the spot — "putt to that
+                    per hole, and also switchable off in the lobby. The host invents whatever creative challenge they want on the spot — "putt to that
                     tree," "chip it and stay on the mat," anything goes.
                   </li>
                   <li>
@@ -174,8 +178,8 @@ export function RulesModal({ onClose, initialMode = "standard" }: { onClose: () 
               <ul className="list-disc pl-5 space-y-1">
                 <li>
                   4 players only. There are no fixed teams — instead, the{" "}
-                  <span className="font-semibold">wolf</span> rotates every hole: assigned randomly on the first
-                  hole, then in order after that. No buckets or PG&amp;E in this mode.
+                  <span className="font-semibold">wolf</span> rotates every hole: the host can set the order in the
+                  lobby, otherwise it's assigned randomly on the first hole — then in order after that. No buckets or PG&amp;E in this mode.
                 </li>
                 <li>
                   The wolf hits last, then decides whether to{" "}
@@ -199,6 +203,25 @@ export function RulesModal({ onClose, initialMode = "standard" }: { onClose: () 
                   won, so a birdie on a lost hole is still worth 0.
                 </li>
                 <li>Most points after 18 holes wins, same as Buckets — ties go to a putt-off.</li>
+              </ul>
+            </section>
+          )}
+
+          {mode === "scorecard" && (
+            <section className="space-y-1.5">
+              <h3 className="font-bold text-neutral-900 dark:text-white">📋 Scorecard</h3>
+              <ul className="list-disc pl-5 space-y-1">
+                <li>
+                  Not a game — just a digital scorecard for your phone. Anywhere from 1 to 4 players, no points, no
+                  winner, and no beers to buy. It simply keeps everyone's strokes and how they did against par.
+                </li>
+                <li>
+                  Works exactly like any round otherwise: the host enters strokes (or each player enters their own),
+                  everyone can see the card live, and you get a Front 9 / Back 9 / Total at the end.
+                </li>
+                <li>
+                  It's saved to your round history, but doesn't count toward wins or the all-time leaderboard.
+                </li>
               </ul>
             </section>
           )}

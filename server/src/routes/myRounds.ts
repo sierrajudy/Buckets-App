@@ -2,7 +2,7 @@ import { Router } from "express";
 import { db } from "../db.js";
 import { bearerToken, getUserById, getUserByToken } from "../lib/auth.js";
 import { areFriends } from "../lib/friends.js";
-import type { HoleResult } from "../rooms/types.js";
+import type { GameMode, HoleResult } from "../rooms/types.js";
 
 export const myRoundsRouter = Router();
 
@@ -29,6 +29,9 @@ export interface RoundHistoryRow {
   tiebreak: "won" | "lost" | null;
   total: number;
   won: boolean;
+  /** Which mode the round was played in — scorecard-mode rounds have no winner, so
+   * the client leaves them out of win counts. */
+  gameMode: GameMode;
   players: RoundPlayerSummary[];
   holes: HoleResult[];
 }
@@ -83,6 +86,7 @@ function buildRow(raw: Record<string, unknown>, perspectiveName: string): RoundH
     tiebreak,
     total: totals[perspectiveName] ?? 0,
     won: winners.includes(perspectiveName),
+    gameMode: ((raw.game_mode as GameMode | null) ?? "standard"),
     players: summarizePlayers(players, holes, totals, winners),
     holes,
   };

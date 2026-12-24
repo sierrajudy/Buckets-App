@@ -80,6 +80,17 @@ export function Home({
       .catch(() => setActiveRooms([]));
   }, []);
 
+  // The startup screen never lists more than this many rooms in total across
+  // "Get back in" and "Watch a live game" — the server already caps each list
+  // at 5, but without a combined limit the two together could still stack up
+  // to 10 rows. Rooms you can actually get back into take priority; whatever
+  // room is left over goes to games to watch.
+  const MAX_ROOMS_SHOWN = 5;
+  const shownRecent = recentRooms.slice(0, MAX_ROOMS_SHOWN);
+  const watchableRooms = activeRooms
+    .filter((r) => !recentRooms.some((rr) => rr.code === r.code))
+    .slice(0, Math.max(0, MAX_ROOMS_SHOWN - shownRecent.length));
+
   /** A "recent" room rejoins in whatever role the account last had there —
    * a player gets put right back on the roster (see roomStore.ts's rejoin-
    * by-name fallback in joinRoom), a spectator just resumes watching. An
@@ -163,11 +174,11 @@ export function Home({
             <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">
               Get back in
             </p>
-            {recentRooms.length === 0 ? (
+            {shownRecent.length === 0 ? (
               <p className="text-sm text-neutral-400 dark:text-neutral-500 italic">No active games right now.</p>
             ) : (
               <div className="space-y-1.5">
-                {recentRooms.map((r) => (
+                {shownRecent.map((r) => (
                   <button
                     key={r.code}
                     type="button"
@@ -191,15 +202,13 @@ export function Home({
           </div>
         )}
 
-        {activeRooms.filter((r) => !recentRooms.some((rr) => rr.code === r.code)).length > 0 && (
+        {watchableRooms.length > 0 && (
           <div className="space-y-1.5">
             <p className="text-xs font-semibold uppercase tracking-wide text-neutral-400 dark:text-neutral-500">
               Watch a live game
             </p>
             <div className="space-y-1.5">
-              {activeRooms
-                .filter((r) => !recentRooms.some((rr) => rr.code === r.code))
-                .map((r) => (
+              {watchableRooms.map((r) => (
                   <button
                     key={r.code}
                     type="button"
@@ -286,7 +295,7 @@ export function Home({
         {mode === "create" && (
           <p className="text-xs text-neutral-500 dark:text-neutral-400">
             You'll get a room code to share with the rest of your group, then set up the course and pick your
-            avatar. 2-4 players per round.
+            avatar. 2-4 players per round, or 1+ to just keep score.
           </p>
         )}
 

@@ -490,6 +490,33 @@ export function finalizeRound(params: {
   const { course, hostName, players, startingHole, holes, holeInOnePlayer, puttOffWinner, gameMode = "standard" } = params;
   const totals = computeRunningTotals(holes, players);
 
+  // Scorecard mode has no game, so there's nothing to win or lose: no winner
+  // crowned (winners stays empty, which is what keeps it out of every win
+  // count), no one buying beers, and an ace is just a great hole rather than
+  // a match-ending event. `winner` is still filled in (with the first
+  // player) since the field is non-optional everywhere downstream — nothing
+  // in scorecard mode ever displays it as a winner.
+  if (gameMode === "scorecard") {
+    return {
+      id: uuid(),
+      course,
+      hostName,
+      players,
+      startingHole,
+      holes,
+      totals,
+      holeInOnePlayer: null,
+      puttOff: { used: false, winner: null },
+      winner: players[0],
+      losers: [],
+      winners: [],
+      gameMode,
+      teams: null,
+      highLow: null,
+      newAchievements: {},
+    };
+  }
+
   let winner: string;
   let puttOffUsed = false;
 

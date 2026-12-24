@@ -41,7 +41,11 @@ export function Profile({
       .catch(() => {});
   }, []);
 
-  const wins = rows?.filter((r) => r.won).length ?? 0;
+  // Scorecard-mode rounds have no winner or loser, so they stay out of "wins of N
+  // rounds" — counting them would just make everyone's record look worse
+  // for rounds nobody could have won.
+  const competitiveRows = rows?.filter((r) => r.gameMode !== "scorecard") ?? [];
+  const wins = competitiveRows.filter((r) => r.won).length;
 
   return (
     <div className="min-h-screen bg-neutral-50 dark:bg-neutral-950 p-4">
@@ -74,7 +78,7 @@ export function Profile({
             <div className="text-right">
               <div className="text-2xl font-extrabold text-primary-700 dark:text-primary-400">{wins}</div>
               <div className="text-xs text-neutral-500">
-                {wins === 1 ? "win" : "wins"} of {rows.length} {rows.length === 1 ? "round" : "rounds"}
+                {wins === 1 ? "win" : "wins"} of {competitiveRows.length} {competitiveRows.length === 1 ? "round" : "rounds"}
               </div>
             </div>
           )}

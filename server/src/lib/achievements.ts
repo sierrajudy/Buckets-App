@@ -47,7 +47,7 @@ export async function computeUserStats(name: string): Promise<UserStats> {
   const result = await db.execute("SELECT * FROM rounds");
   const stats: UserStats = {
     totalRounds: 0,
-    roundsByMode: { standard: 0, highlow: 0, wolf: 0, baseball: 0 },
+    roundsByMode: { standard: 0, highlow: 0, wolf: 0, baseball: 0, scorecard: 0 },
     modesPlayed: new Set(),
     eagleCount: 0,
     doubleBogeyPlusCount: 0,
@@ -113,6 +113,7 @@ const MODE_LABEL: Record<GameMode, string> = {
   highlow: "High Low",
   wolf: "Wolf",
   baseball: "Baseball",
+  scorecard: "Scorecard",
 };
 
 function capped(value: number, target: number): AchievementProgress {
