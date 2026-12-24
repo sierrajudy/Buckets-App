@@ -690,15 +690,30 @@ export function Scorecard() {
                     >
                       –
                     </button>
-                    <input
-                      type="number"
-                      min={1}
-                      disabled={!canScore}
-                      value={strokes || ""}
-                      onChange={(e) => setStrokes(result.holeNumber, p.name, Number(e.target.value) || null)}
-                      placeholder={String(result.par)}
-                      className="w-14 text-center rounded-lg border border-white/40 bg-transparent text-white placeholder:text-white/40 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-50"
-                    />
+                    {strokes > 0 ? (
+                      <input
+                        type="number"
+                        min={1}
+                        disabled={!canScore}
+                        value={strokes}
+                        onChange={(e) => setStrokes(result.holeNumber, p.name, Number(e.target.value) || null)}
+                        className="w-14 text-center rounded-lg border border-white/40 bg-transparent text-white py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-50"
+                      />
+                    ) : (
+                      // Nothing recorded yet: the box shows par, and tapping it
+                      // records par as the score — no need to bump up and back
+                      // down. Every player still has to be touched once, so no
+                      // one gets forgotten.
+                      <button
+                        type="button"
+                        disabled={!canScore}
+                        onClick={() => setStrokes(result.holeNumber, p.name, result.par)}
+                        aria-label={`Record par, ${result.par}, for ${p.name}`}
+                        className="w-14 text-center rounded-lg border border-dashed border-white/40 bg-transparent text-white/40 hover:text-white/70 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500 disabled:opacity-50"
+                      >
+                        {result.par}
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={!canScore}
@@ -939,7 +954,6 @@ export function Scorecard() {
           course={state.course}
           holes={results}
           currentHoleNumber={result.holeNumber}
-          showPoints={!isScorecard}
           onClose={() => setScorecardFor(null)}
         />
       )}

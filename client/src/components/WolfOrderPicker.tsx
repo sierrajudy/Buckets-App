@@ -34,21 +34,39 @@ export function WolfOrderPicker({
 }) {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // While a row is being dragged the list re-sorts live from this local copy;
-  // it's only sent to the server once the player lets go.
+
+  // The list is laid out ONCE, in the order the server has (`tee`), and never
+  // re-ordered in the page while you drag — rows just slide up and down with
+  // CSS transforms. That matters on phones: a touch is bound to the element it
+  // started on, and the moment that element is moved in the page (which is
+  // what re-sorting a list does) the browser stops sending its touch events,
+  // so a re-sorting list can't be dragged with a finger.
+  const tee = state.wolfOrder ? toTeeOrder(state.wolfOrder) : state.players.map((p) => p.name);
+  const teeKey = tee.join("|");
+  // Where the rows are shown while dragging (`preview`) and for the moment
+  // after letting go until the server confirms the new order (`pending`), so
+  // nothing snaps back and forth waiting on the network.
   const [dragName, setDragName] = useState<string | null>(null);
   const [preview, setPreview] = useState<string[] | null>(null);
+  const [pending, setPending] = useState<string[] | null>(null);
+  // Each row slot's resting top (px), measured when a drag starts.
+  const [slots, setSlots] = useState<number[]>([]);
   const previewRef = useRef<string[] | null>(null);
   const rowRefs = useRef<Record<string, HTMLDivElement | null>>({});
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const slotsRef = useRef<number[]>([]);
 
-  // The drag is tracked on `window` rather than on the row itself: re-sorting
-  // moves the dragged row around in the page, and the browser drops a pointer
-  // capture on any element that moves, which used to strand the drag.
+  // Tracked on `window`, so a finger or mouse that wanders off the row keeps
+  // dragging it.
   const dragRef = useRef<{ name: string; start: string[] } | null>(null);
   const applyRef = useRef(apply);
   applyRef.current = apply;
   const cleanupRef = useRef<(() => void) | null>(null);
   useEffect(() => () => cleanupRef.current?.(), []);
+  useEffect(() => {
+    // The server's order caught up with what we're showing — drop the stopgap.
+    if (pending && pending.join("|") === teeKey) setPending(null);
+  }, [pending, teeKey]);
 
   const cardCls = "bg-black/30 backdrop-blur-sm rounded-2xl border border-neutral-200 dark:border-neutral-800 p-4";
 
@@ -60,37 +78,49 @@ export function WolfOrderPicker({
     );
   }
 
-  const tee = state.wolfOrder ? toTeeOrder(state.wolfOrder) : state.players.map((p) => p.name);
-  const shown = preview ?? tee;
+  const shown = preview ?? pending ?? tee;
   const isCustom = state.wolfOrder !== null;
 
   async function apply(nextTee: string[] | null) {
     setBusy(true);
     setError(null);
+    if (nextTee) {
+      // Measure now so the rows can slide to their new places (arrows too).
+      if (slotsRef.current.length !== 4) measureSlots();
+      setPending(nextTee);
+    }
     const res = await onSetOrder(nextTee ? toWolfRotation(nextTee) : null);
     setBusy(false);
-    if (!res.ok) setError(res.error || "Couldn't set the wolf order.");
+    if (!res.ok) {
+      setPending(null);
+      setError(res.error || "Couldn't set the wolf order.");
+    }
+  }
+
+  function measureSlots() {
+    const tops = tee.map((n) => rowRefs.current[n]?.offsetTop ?? 0);
+    slotsRef.current = tops;
+    setSlots(tops);
   }
 
   function move(index: number, delta: -1 | 1) {
     const target = index + delta;
     if (target < 0 || target >= tee.length) return;
-    const next = [...tee];
+    const base = pending ?? tee;
+    const next = [...base];
     [next[index], next[target]] = [next[target], next[index]];
     apply(next);
   }
 
-  /** Where the dragged row belongs for a pointer at `clientY`: just below
-   * however many of the other rows' midpoints the pointer has passed. */
-  function indexFor(name: string, clientY: number, list: string[]): number {
+  /** The slot a pointer at `clientY` is over (the last slot whose top it has
+   * passed), measured against the list's fixed resting positions. */
+  function slotAt(clientY: number): number {
+    const top = listRef.current?.getBoundingClientRect().top ?? 0;
+    const rel = clientY - top;
     let idx = 0;
-    for (const other of list) {
-      if (other === name) continue;
-      const el = rowRefs.current[other];
-      if (!el) continue;
-      const r = el.getBoundingClientRect();
-      if (clientY > r.top + r.height / 2) idx += 1;
-    }
+    slotsRef.current.forEach((slotTop, k) => {
+      if (rel >= slotTop) idx = k;
+    });
     return idx;
   }
 
@@ -98,17 +128,19 @@ export function WolfOrderPicker({
     if (!isHost || busy || dragRef.current) return;
     if (e.pointerType === "mouse" && e.button !== 0) return;
     e.preventDefault();
-    dragRef.current = { name, start: tee };
-    previewRef.current = tee;
+    const start = pending ?? tee;
+    measureSlots();
+    dragRef.current = { name, start };
+    previewRef.current = start;
     setDragName(name);
-    setPreview(tee);
+    setPreview(start);
 
     function onMove(ev: PointerEvent) {
       const drag = dragRef.current;
       const current = previewRef.current;
       if (!drag || !current) return;
       const without = current.filter((n) => n !== drag.name);
-      const idx = indexFor(drag.name, ev.clientY, current);
+      const idx = slotAt(ev.clientY);
       const next = [...without.slice(0, idx), drag.name, ...without.slice(idx)];
       if (next.some((n, i) => n !== current[i])) {
         previewRef.current = next;
@@ -149,18 +181,25 @@ export function WolfOrderPicker({
           : "The host picks the tee-off order. Whoever's at the bottom is the wolf on the opening hole, then it passes to the top and works down."}
       </p>
 
-      <div className="space-y-2">
-        {shown.map((name, i) => {
+      <div ref={listRef} className="relative space-y-2">
+        {tee.map((name, baseIdx) => {
+          const i = shown.indexOf(name);
           const isWolf = i === shown.length - 1;
           const dragging = dragName === name;
+          const dy = slots.length === 4 ? slots[i] - slots[baseIdx] : 0;
           return (
             <div
               key={name}
               ref={(el) => {
                 rowRefs.current[name] = el;
               }}
-              className={`flex items-center gap-2 rounded-lg px-2 py-1.5 transition-colors ${
-                dragging ? "bg-white/25 ring-2 ring-white/60 shadow-lg" : isWolf ? "bg-indigo-400/20" : "bg-white/5"
+              style={{ transform: dy ? `translateY(${dy}px)` : undefined }}
+              className={`flex items-center gap-2 rounded-lg px-2 py-1.5 transition-[transform,background-color] duration-150 ${
+                dragging
+                  ? "relative z-10 bg-white/25 ring-2 ring-white/60 shadow-lg"
+                  : isWolf
+                    ? "bg-indigo-400/20"
+                    : "bg-white/5"
               }`}
             >
               {/* The drag handle is the whole left side — grip, avatar and name.
@@ -170,6 +209,8 @@ export function WolfOrderPicker({
                 className={`flex items-center gap-2 flex-1 min-w-0 select-none ${
                   isHost ? "cursor-grab active:cursor-grabbing touch-none" : ""
                 }`}
+                style={{ WebkitTouchCallout: "none" }}
+                onContextMenu={(e) => isHost && e.preventDefault()}
                 onPointerDown={(e) => onPointerDown(e, name)}
               >
                 {isHost && <GripVertical size={16} className="text-white/50 shrink-0" aria-hidden />}
