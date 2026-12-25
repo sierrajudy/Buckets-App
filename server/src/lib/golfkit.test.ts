@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nameScore, pickGolfkitCourse, placeOf, shouldAlertLowBalance } from "./golfkit.js";
+import { holesWithSurvey, nameScore, pickGolfkitCourse, placeOf, shapeContours, shouldAlertLowBalance } from "./golfkit.js";
 
 const r = (id: string, name: string, holeGeometryAvailable = true) => ({ id, name, holeGeometryAvailable });
 
@@ -73,5 +73,60 @@ describe("shouldAlertLowBalance", () => {
   it("sends at most one a day", () => {
     expect(shouldAlertLowBalance(100_000, 200, DAY * 5, DAY * 5 + 1000)).toBe(false);
     expect(shouldAlertLowBalance(100_000, 200, DAY * 5, DAY * 6 + 1000)).toBe(true);
+  });
+});
+
+describe("shapeContours", () => {
+  const threeD = {
+    grid: {
+      heightsCm: [
+        [0, 5],
+        [10, 20],
+      ],
+      greenMask: ["01", "11"],
+      cornersLngLat: { nw: [-122.1, 37.2], ne: [-122.0, 37.2], se: [-122.0, 37.1], sw: [-122.1, 37.1] },
+    },
+    reliefOnGreenFt: 2.6,
+    elevationAttribution: "Elevation: U.S. Geological Survey 3D Elevation Program",
+  };
+  const slope = { overallSlopePercent: 2.4, fallLine: { bearingDeg: 271, compass: "W", fallsToward: "left" } };
+
+  it("keeps what the contour view needs", () => {
+    const out = shapeContours(threeD, slope)!;
+    expect(out.heightsCm).toEqual([[0, 5], [10, 20]]);
+    expect(out.greenMask).toEqual(["01", "11"]);
+    expect(out.reliefFt).toBe(2.6);
+    expect(out.slope).toEqual({ percent: 2.4, fallBearingDeg: 271, compass: "W", fallsToward: "left" });
+    expect(out.attribution).toBe("Elevation: U.S. Geological Survey 3D Elevation Program");
+  });
+
+  it("still works when the slope summary is missing", () => {
+    expect(shapeContours(threeD, null)!.slope).toBeNull();
+  });
+
+  it("rejects a malformed height map instead of drawing nonsense", () => {
+    expect(shapeContours({ grid: { heightsCm: [[1, 2], [3]], greenMask: ["11", "1"], cornersLngLat: threeD.grid.cornersLngLat } }, null)).toBeNull();
+    expect(shapeContours({ grid: { heightsCm: [[1]], greenMask: ["1"] } }, null)).toBeNull();
+    expect(shapeContours(null, null)).toBeNull();
+  });
+});
+
+describe("holesWithSurvey", () => {
+  it("lists only holes flagged as having a green survey", () => {
+    const data = {
+      holes: [
+        { number: 1, coverage: { green3d: true } },
+        { number: 2, coverage: { green3d: false } },
+        { number: 3, coverage: { green3d: true } },
+        { number: 4 },
+      ],
+    };
+    expect(holesWithSurvey(data)).toEqual([1, 3]);
+  });
+
+  it("returns an empty list when no hole has one, and null when it can't tell", () => {
+    expect(holesWithSurvey({ holes: [{ number: 1, coverage: { green3d: false } }] })).toEqual([]);
+    expect(holesWithSurvey({ holes: [] })).toBeNull();
+    expect(holesWithSurvey(null)).toBeNull();
   });
 });

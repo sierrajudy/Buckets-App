@@ -205,36 +205,185 @@ async function fetchHoles(courseId: string): Promise<CourseGeo | null> {
   return Object.keys(holes).length > 0 ? holes : null;
 }
 
-export async function getGolfkitGeo(course: {
+interface CourseRef {
   name: string;
   location: string | null;
   latitude?: number | null;
   longitude?: number | null;
-}): Promise<CourseGeo | null> {
-  const key = `${course.name}|${course.latitude ?? ""},${course.longitude ?? ""}`;
+}
+
+const courseKey = (c: CourseRef) => `${c.name}|${c.latitude ?? ""},${c.longitude ?? ""}`;
+
+const idCache = new Map<string, { at: number; id: string | null }>();
+const idInFlight = new Map<string, Promise<string | null>>();
+
+/** GolfKit's id for one of our courses, or null when there's no safe match.
+ * Remembered for a day (a miss for a few minutes). */
+export async function findGolfkitCourseId(course: CourseRef): Promise<string | null> {
+  const key = courseKey(course);
+  const hit = idCache.get(key);
+  if (hit && Date.now() - hit.at < (hit.id ? KEEP_MS : MISS_MS)) return hit.id;
+  const pending = idInFlight.get(key);
+  if (pending) return pending;
+
+  const job = (async () => {
+    const hasPosition = course.latitude != null && course.longitude != null;
+    const place = placeOf(course.location);
+    let id: string | null = null;
+    // Nothing to tell it apart from a same-named course elsewhere: don't guess.
+    if (hasPosition || place) {
+      const search = await callTool("search_courses", {
+        query: hasPosition || !place ? course.name : `${course.name} ${place.city} ${place.state}`,
+        ...(hasPosition ? { latitude: course.latitude, longitude: course.longitude, radiusKm: 5 } : {}),
+        limit: 10,
+      });
+      const match =
+        search.status === 200 ? pickGolfkitCourse(course.name, search.data?.results ?? [], hasPosition ? null : place) : null;
+      id = match?.id ?? null;
+    }
+    idCache.set(key, { at: Date.now(), id });
+    return id;
+  })().finally(() => idInFlight.delete(key));
+  idInFlight.set(key, job);
+  return job;
+}
+
+export async function getGolfkitGeo(course: CourseRef): Promise<CourseGeo | null> {
+  const key = courseKey(course);
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < (hit.geo ? KEEP_MS : MISS_MS)) return hit.geo;
   const pending = inFlight.get(key);
   if (pending) return pending;
 
   const job = (async () => {
-    const hasPosition = course.latitude != null && course.longitude != null;
-    const place = placeOf(course.location);
-    // Nothing to tell it apart from a same-named course elsewhere: don't guess.
-    if (!hasPosition && !place) {
-      cache.set(key, { at: Date.now(), geo: null });
-      return null;
-    }
-    const search = await callTool("search_courses", {
-      query: hasPosition || !place ? course.name : `${course.name} ${place.city} ${place.state}`,
-      ...(hasPosition ? { latitude: course.latitude, longitude: course.longitude, radiusKm: 5 } : {}),
-      limit: 10,
-    });
-    const match = search.status === 200 ? pickGolfkitCourse(course.name, search.data?.results ?? [], hasPosition ? null : place) : null;
-    const geo = match ? await fetchHoles(match.id) : null;
+    const id = await findGolfkitCourseId(course);
+    const geo = id ? await fetchHoles(id) : null;
     cache.set(key, { at: Date.now(), geo });
     return geo;
   })().finally(() => inFlight.delete(key));
   inFlight.set(key, job);
+  return job;
+}
+
+// ---------------------------------------------------------------------------
+// Green contours — a height map of the putting surface plus a slope summary,
+// for the "Green contours" view. Costs about 2 cents per hole, so it's only
+// fetched when a player asks for it, and kept for a day so the rest of the
+// group's taps on that hole are free.
+// ---------------------------------------------------------------------------
+
+export interface GreenContours {
+  /** Heights in centimetres above the lowest cell: heightsCm[row][col]. Row 0
+   * is the north edge, column 0 the west edge. */
+  heightsCm: number[][];
+  /** "1" where a cell is on the green, "0" off it, one string per row. */
+  greenMask: string[];
+  /** Grid corners as [longitude, latitude]. */
+  corners: { nw: [number, number]; ne: [number, number]; se: [number, number]; sw: [number, number] };
+  reliefFt: number | null;
+  slope: {
+    percent: number;
+    /** Compass bearing the green falls toward, in degrees. */
+    fallBearingDeg: number;
+    compass: string;
+    fallsToward: string;
+  } | null;
+  attribution: string;
+}
+
+const isNum = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n);
+const isLngLat = (p: unknown): p is [number, number] => Array.isArray(p) && p.length === 2 && isNum(p[0]) && isNum(p[1]);
+
+/** Reduces GolfKit's two replies to just what the contour view draws. Returns
+ * null if the height map isn't usable. Pure, so it's testable. */
+export function shapeContours(threeD: any, slope: any): GreenContours | null {
+  const grid = threeD?.grid;
+  const heights = grid?.heightsCm;
+  const mask = grid?.greenMask;
+  const c = grid?.cornersLngLat;
+  if (!Array.isArray(heights) || heights.length === 0 || !Array.isArray(mask) || mask.length !== heights.length) return null;
+  if (!heights.every((row: unknown) => Array.isArray(row) && row.length === heights[0].length && row.every(isNum))) return null;
+  if (!c || !isLngLat(c.nw) || !isLngLat(c.ne) || !isLngLat(c.se) || !isLngLat(c.sw)) return null;
+
+  const fall = slope?.fallLine;
+  const hasSlope = isNum(slope?.overallSlopePercent) && isNum(fall?.bearingDeg);
+  return {
+    heightsCm: heights,
+    greenMask: mask.map(String),
+    corners: { nw: c.nw, ne: c.ne, se: c.se, sw: c.sw },
+    reliefFt: isNum(threeD?.reliefOnGreenFt) ? threeD.reliefOnGreenFt : null,
+    slope: hasSlope
+      ? {
+          percent: slope.overallSlopePercent,
+          fallBearingDeg: fall.bearingDeg,
+          compass: String(fall.compass ?? ""),
+          fallsToward: String(fall.fallsToward ?? ""),
+        }
+      : null,
+    attribution: String(threeD?.elevationAttribution ?? "Elevation: U.S. Geological Survey 3D Elevation Program"),
+  };
+}
+
+/** Which hole numbers have a green survey, from a course's hole list. Pure. */
+export function holesWithSurvey(listHolesData: any): number[] | null {
+  const holes = listHolesData?.holes;
+  if (!Array.isArray(holes) || holes.length === 0) return null;
+  return holes
+    .filter((h: any) => h?.coverage?.green3d === true && Number.isInteger(h.number))
+    .map((h: any) => h.number as number);
+}
+
+const surveyCache = new Map<string, { at: number; holes: number[] | null }>();
+const surveyInFlight = new Map<string, Promise<number[] | null>>();
+
+/** The holes of a course that have a contour survey, so the app only offers the
+ * contours link where there's something to show. One cheap call (a tenth of a
+ * cent) per course per day. Null means we couldn't tell. */
+export async function getSurveyedHoles(course: CourseRef): Promise<number[] | null> {
+  const key = courseKey(course);
+  const hit = surveyCache.get(key);
+  if (hit && Date.now() - hit.at < (hit.holes ? KEEP_MS : MISS_MS)) return hit.holes;
+  const pending = surveyInFlight.get(key);
+  if (pending) return pending;
+
+  const job = (async () => {
+    const id = await findGolfkitCourseId(course);
+    let holes: number[] | null = null;
+    if (id) {
+      const res = await callTool("list_holes", { courseId: id });
+      if (res.status === 200) holes = holesWithSurvey(res.data);
+    }
+    surveyCache.set(key, { at: Date.now(), holes });
+    return holes;
+  })().finally(() => surveyInFlight.delete(key));
+  surveyInFlight.set(key, job);
+  return job;
+}
+
+const contourCache = new Map<string, { at: number; value: GreenContours | null }>();
+const contourInFlight = new Map<string, Promise<GreenContours | null>>();
+
+export async function getGreenContours(course: CourseRef, hole: number): Promise<GreenContours | null> {
+  if (!Number.isInteger(hole) || hole < 1 || hole > 36) return null;
+  const key = `${courseKey(course)}#${hole}`;
+  const hit = contourCache.get(key);
+  if (hit && Date.now() - hit.at < (hit.value ? KEEP_MS : MISS_MS)) return hit.value;
+  const pending = contourInFlight.get(key);
+  if (pending) return pending;
+
+  const job = (async () => {
+    const id = await findGolfkitCourseId(course);
+    let value: GreenContours | null = null;
+    if (id) {
+      const [threeD, slope] = await Promise.all([
+        callTool("get_green_3d", { courseId: id, hole }),
+        callTool("get_green_slope", { courseId: id, hole }),
+      ]);
+      if (threeD.status === 200) value = shapeContours(threeD.data, slope.status === 200 ? slope.data : null);
+    }
+    contourCache.set(key, { at: Date.now(), value });
+    return value;
+  })().finally(() => contourInFlight.delete(key));
+  contourInFlight.set(key, job);
   return job;
 }

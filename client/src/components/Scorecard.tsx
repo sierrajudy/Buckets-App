@@ -408,12 +408,12 @@ export function Scorecard() {
         </div>
       </header>
 
-      <div className="flex-1 max-w-2xl w-full mx-auto p-4 space-y-4 relative z-10 pb-32 sm:pb-48">
-        <div className={`${cardBgCls} rounded-xl border ${cardBorderCls} p-4 flex items-center justify-between`}>
+      <div className="flex-1 max-w-2xl w-full mx-auto p-3 space-y-2.5 relative z-10 pb-32 sm:pb-48">
+        <div className={`${cardBgCls} rounded-xl border ${cardBorderCls} px-4 py-2.5 flex items-center justify-between`}>
           <div className="flex items-center gap-2">
-            <FlagIcon className="w-6 h-8 shrink-0" />
+            <FlagIcon className="w-5 h-7 shrink-0" />
             <div>
-              <div className={`text-2xl font-extrabold ${themedTitleCls}`}>Hole {result.holeNumber}</div>
+              <div className={`text-xl font-extrabold leading-tight ${themedTitleCls}`}>Hole {result.holeNumber}</div>
               <div className={`text-sm ${themedSubCls}`}>
                 Par {result.par}
                 {result.yardage > 0 && ` · ${result.yardage} yds`}
@@ -605,7 +605,7 @@ export function Scorecard() {
           </div>
         )}
 
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {players.map((p) => {
             // Each of these prefers a still-queued (unconfirmed) local edit
             // over server state — see getLatestPendingPayload/
@@ -642,55 +642,51 @@ export function Scorecard() {
             return (
               <div
                 key={p.id}
-                className={`${cardBgCls} rounded-xl border ${cardBorderCls} p-4`}
+                className={`${cardBgCls} rounded-xl border ${cardBorderCls} px-3 py-2.5`}
               >
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2">
+                {/* One row: who it is (with their points for the hole underneath)
+                    on the left, the stroke stepper on the right. */}
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     <StatusAvatar
                       avatar={p.avatar}
-                      className="w-8 h-8 shrink-0"
+                      className="w-9 h-9 shrink-0"
                       badge={statusBadgeFor(p.name)}
                       costume={p.equippedCostume}
                     />
-                    <span className={`font-semibold ${themedTitleCls}`}>
-                      <button
-                        type="button"
-                        onClick={() => setScorecardFor(p.name)}
-                        title={`See ${p.name}'s full scorecard`}
-                        className="font-semibold underline decoration-white/30 decoration-dotted underline-offset-4 hover:decoration-white"
-                      >
-                        {p.name}
-                      </button>
-                      {p.id === me?.id && <span className="font-normal text-white/60"> (you)</span>}
-                      {p.isGuest && (
-                        <span
-                          title="No account — added by the host"
-                          className="ml-1.5 align-middle text-[10px] font-bold uppercase tracking-wide bg-white/15 text-white/70 px-1.5 py-0.5 rounded"
+                    <div className="min-w-0">
+                      <div className={`font-semibold leading-tight truncate ${themedTitleCls}`}>
+                        <button
+                          type="button"
+                          onClick={() => setScorecardFor(p.name)}
+                          title={`See ${p.name}'s full scorecard`}
+                          className="font-semibold underline decoration-white/30 decoration-dotted underline-offset-4 hover:decoration-white"
                         >
-                          Guest
-                        </span>
-                      )}
-                    </span>
-                    {tiedThisHole && (
-                      <span className="text-base" style={{ animation: "high-five-pop 0.5s ease-out" }}>
-                        🙌
-                      </span>
-                    )}
+                          {p.name}
+                        </button>
+                        {p.id === me?.id && <span className="font-normal text-white/60"> (you)</span>}
+                        {p.isGuest && (
+                          <span
+                            title="No account — added by the host"
+                            className="ml-1.5 align-middle text-[10px] font-bold uppercase tracking-wide bg-white/15 text-white/70 px-1.5 py-0.5 rounded"
+                          >
+                            Guest
+                          </span>
+                        )}
+                        {tiedThisHole && (
+                          <span className="ml-1 text-base" style={{ animation: "high-five-pop 0.5s ease-out" }}>
+                            🙌
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs font-semibold leading-tight min-h-4 text-primary-300">
+                        {isScorecard
+                          ? strokes > 0 && formatToPar(strokes - result.par)
+                          : `+${result.totalPoints[p.name] ?? 0} pts`}
+                      </div>
+                    </div>
                   </div>
-                  {isScorecard ? (
-                    strokes > 0 && (
-                      <span className="text-sm font-semibold text-primary-300">{formatToPar(strokes - result.par)}</span>
-                    )
-                  ) : (
-                    <span className="text-sm font-semibold text-primary-300">
-                      +{result.totalPoints[p.name] ?? 0} pts
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex items-center gap-3 mb-3">
-                  <span className={`text-sm w-16 ${themedSubCls}`}>Strokes</span>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 shrink-0">
                     <button
                       type="button"
                       disabled={!canScore}
@@ -735,7 +731,7 @@ export function Scorecard() {
                 </div>
 
                 {(bucketsOn || (pgeOn && pgeEnabled)) && (
-                  <div className="flex flex-wrap gap-4">
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 pt-2 border-t border-white/10">
                     {bucketsOn && (
                     <label
                       className={`flex items-center gap-2 text-sm text-white ${canScore ? "cursor-pointer" : "cursor-default opacity-70"}`}
@@ -822,9 +818,9 @@ export function Scorecard() {
             )}
           </div>
         ) : (
-          <div className={`${cardBgCls} rounded-xl border ${cardBorderCls} p-4`}>
-            <div className={`text-sm font-bold ${themedSubCls} mb-2`}>Running score</div>
-            <div className="flex flex-wrap gap-4">
+          <div className={`${cardBgCls} rounded-xl border ${cardBorderCls} px-3 py-2.5`}>
+            <div className={`text-xs font-bold uppercase tracking-wide ${themedSubCls} mb-1.5`}>Running score</div>
+            <div className="flex flex-wrap gap-x-4 gap-y-1.5">
               {players.map((p) => (
                 <div key={p.id} className="flex items-center gap-1.5 flex-wrap">
                   <StatusAvatar

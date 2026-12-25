@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { distancesToGreen, fetchCourseGeo, useGps, type CourseGeo } from "../lib/gps";
+import { distancesToGreen, fetchCourseGeo, fetchSurveyedHoles, useGps, type CourseGeo } from "../lib/gps";
+import { GreenContoursModal } from "./GreenContoursModal";
 
 /** How far this player is from the green on the current hole, worked out from
  * this phone's own GPS. Each person sees their own number; nothing about
@@ -16,6 +17,8 @@ export function GreenDistance({
 }) {
   const gps = useGps();
   const [geo, setGeo] = useState<CourseGeo | null | undefined>(undefined);
+  const [contoursOpen, setContoursOpen] = useState(false);
+  const [surveyed, setSurveyed] = useState<number[] | null>(null);
 
   // The map lookup only starts once someone actually asks for distances.
   const wanted = gps.status !== "off";
@@ -30,7 +33,19 @@ export function GreenDistance({
     };
   }, [wanted, courseId]);
 
-  const box = `rounded-xl border ${cardCls} px-4 py-2.5 text-sm text-white/90`;
+  // Which holes have a contour survey, so the link only shows where there's one.
+  useEffect(() => {
+    if (!wanted) return;
+    let cancelled = false;
+    fetchSurveyedHoles(courseId).then((h) => {
+      if (!cancelled) setSurveyed(h);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [wanted, courseId]);
+
+  const box = `rounded-xl border ${cardCls} px-3 py-2 text-sm text-white/90`;
 
   if (gps.status === "off") {
     return (
@@ -47,6 +62,7 @@ export function GreenDistance({
   );
 
   let body: React.ReactNode;
+  let side: React.ReactNode = null;
   const hole = geo?.[holeNumber];
 
   if (gps.status === "denied") {
@@ -66,30 +82,56 @@ export function GreenDistance({
     } else {
       const slop = gps.accuracy != null && gps.accuracy > 25 ? Math.round(gps.accuracy * 1.09361) : null;
       body = (
-        <div>
-          <div className="flex items-baseline gap-2">
-            <span className="text-2xl font-extrabold leading-none">{d.center}</span>
-            <span className="font-semibold">yds to the green</span>
-          </div>
-          {(d.front != null || slop != null) && (
-            <div className="text-xs text-white/60 mt-0.5">
-              {d.front != null && d.back != null && `Front ${d.front} · Back ${d.back}`}
-              {slop != null && `${d.front != null ? " · " : ""}GPS ±${slop} yds`}
-            </div>
+        <span className="flex items-baseline gap-1.5">
+          <span className="text-2xl font-extrabold leading-none">{d.center}</span>
+          <span className="font-semibold">yds to center</span>
+        </span>
+      );
+      side = (
+        <span className="text-xs text-white/70 text-right leading-tight">
+          {d.front != null && d.back != null && (
+            <>
+              F {d.front} · B {d.back}
+            </>
           )}
-        </div>
+          {slop != null && <span className="block text-white/50">GPS ±{slop}</span>}
+        </span>
       );
     }
   }
 
   return (
-    <div className={box}>
-      <div className="flex items-center justify-between gap-3">
-        <div className="min-w-0">{body}</div>
-        {turnOff}
+    <>
+      <div className={box}>
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">{body}</div>
+          {side}
+        </div>
+        <div className="mt-1.5 flex items-center justify-between gap-2 text-[11px]">
+          {hole && surveyed?.includes(holeNumber) ? (
+            <button
+              type="button"
+              onClick={() => setContoursOpen(true)}
+              className="font-semibold text-white/90 underline underline-offset-2 shrink-0"
+            >
+              Green contours ›
+            </button>
+          ) : (
+            <span />
+          )}
+          {/* Required credit: the hole map data comes from OpenStreetMap. */}
+          <span className="text-[10px] text-white/40 truncate">© OpenStreetMap contributors</span>
+          {turnOff}
+        </div>
       </div>
-      {/* Required credit: the hole map data comes from OpenStreetMap. */}
-      <div className="text-[10px] text-white/40 mt-1">Hole map © OpenStreetMap contributors</div>
-    </div>
+      {contoursOpen && hole && surveyed?.includes(holeNumber) && (
+        <GreenContoursModal
+          courseId={courseId}
+          holeNumber={holeNumber}
+          hole={hole}
+          onClose={() => setContoursOpen(false)}
+        />
+      )}
+    </>
   );
 }

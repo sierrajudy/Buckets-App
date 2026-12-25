@@ -169,3 +169,25 @@ export function fetchCourseGeo(courseId: string): Promise<CourseGeo | null> {
   geoPending.set(courseId, job);
   return job;
 }
+
+const surveyCache = new Map<string, number[]>();
+const surveyPending = new Map<string, Promise<number[] | null>>();
+
+/** Hole numbers of this course that have a green contour survey, or null when
+ * unknown. Only a real answer is remembered, so a miss can retry. */
+export function fetchSurveyedHoles(courseId: string): Promise<number[] | null> {
+  const known = surveyCache.get(courseId);
+  if (known) return Promise.resolve(known);
+  const pending = surveyPending.get(courseId);
+  if (pending) return pending;
+  const job = fetch(`/api/green-contours/available?courseId=${encodeURIComponent(courseId)}`)
+    .then((r) => (r.ok ? (r.json() as Promise<{ holes: number[] | null }>) : { holes: null }))
+    .then(({ holes }) => {
+      if (holes) surveyCache.set(courseId, holes);
+      return holes;
+    })
+    .catch(() => null)
+    .finally(() => surveyPending.delete(courseId));
+  surveyPending.set(courseId, job);
+  return job;
+}
