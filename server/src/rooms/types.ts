@@ -263,6 +263,8 @@ export interface CourseStats {
   courseRating: number;
   slopeRating: number;
   location: string | null;
+  latitude: number | null;
+  longitude: number | null;
 }
 
 export interface RoomStateForClient {

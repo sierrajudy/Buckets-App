@@ -326,7 +326,11 @@ export function Lobby({
             </>
           )}
 
-          <WeatherChip location={state.courseStats?.location ?? null} />
+          <WeatherChip
+            location={state.courseStats?.location ?? null}
+            latitude={state.courseStats?.latitude ?? null}
+            longitude={state.courseStats?.longitude ?? null}
+          />
 
           {state.courseId &&
             (isHost ? (

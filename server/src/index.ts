@@ -14,6 +14,7 @@ import { myRoundsRouter } from "./routes/myRounds.js";
 import { coursesRouter } from "./routes/courses.js";
 import { favoriteCoursesRouter } from "./routes/favoriteCourses.js";
 import { weatherRouter } from "./routes/weather.js";
+import { courseHolesRouter } from "./routes/courseHoles.js";
 import { createAchievementsRouter } from "./routes/achievements.js";
 import { roomsRouter } from "./routes/rooms.js";
 import { friendsRouter } from "./routes/friends.js";
@@ -76,6 +77,7 @@ async function main() {
   app.use("/api/courses", coursesRouter);
   app.use("/api/favorite-courses", favoriteCoursesRouter);
   app.use("/api/weather", weatherRouter);
+  app.use("/api/course-holes", courseHolesRouter);
   app.use("/api/achievements", createAchievementsRouter(io));
   app.use("/api/rooms", roomsRouter);
   app.use("/api/friends", friendsRouter);

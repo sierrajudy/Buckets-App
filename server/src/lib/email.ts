@@ -26,6 +26,27 @@ async function sendEmail(to: string, subject: string, html: string): Promise<voi
   }
 }
 
+/** Heads-up to the app's owner that the prepaid GolfKit balance (used for the
+ * distance-to-the-green data) is running out. */
+export async function sendGolfkitLowBalanceEmail(
+  to: string,
+  balanceDollars: number | null,
+  outOfCredit: boolean,
+): Promise<void> {
+  const status = outOfCredit
+    ? "The GolfKit balance has run out, so the app is using the free map data instead (fewer courses have distances)."
+    : `The GolfKit balance is down to <strong>$${(balanceDollars ?? 0).toFixed(2)}</strong>.`;
+  await sendEmail(
+    to,
+    outOfCredit ? "Buckets: GolfKit balance is empty" : "Buckets: GolfKit balance is running low",
+    `
+      <p>${status}</p>
+      <p>Add credit at <a href="https://golfkit.dev/app?view=billing">golfkit.dev, Billing</a>. The smallest top-up is $5 and goes a long way: a whole course costs about 2 cents.</p>
+      <p style="color: #888; font-size: 12px;">You'll get at most one of these a day.</p>
+    `,
+  );
+}
+
 export async function sendPasswordResetEmail(to: string, name: string, resetUrl: string): Promise<void> {
   await sendEmail(
     to,

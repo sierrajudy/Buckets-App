@@ -18,6 +18,7 @@ import { BucketsBackdrop } from "./BucketsBackdrop";
 import { ScorecardBackdrop } from "./ScorecardBackdrop";
 import { SCORECARD_BG_CLS, SCORECARD_CARD_CLS } from "../lib/scorecardTheme";
 import { BaseballBackdrop } from "./BaseballBackdrop";
+import { GreenDistance } from "./GreenDistance";
 import { countPendingMatches, getLatestPendingPayload, onPendingCountChange } from "../lib/scoreQueue";
 import type { AvatarKey, HoleResult } from "../types";
 
@@ -448,6 +449,14 @@ export function Scorecard() {
             )}
           </div>
         </div>
+
+        {state.courseId && state.courseStats && (
+          <GreenDistance
+            courseId={state.courseId}
+            holeNumber={result.holeNumber}
+            cardCls={`${cardBgCls} ${cardBorderCls}`}
+          />
+        )}
 
         {isHighLow && result.highLow && (
           <div className={`${cardBgCls} rounded-xl border ${cardBorderCls} p-4 space-y-3`}>

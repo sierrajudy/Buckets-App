@@ -12,6 +12,10 @@ export interface Course {
    * weather chip — null for older cached/snapshotted courses that predate
    * this field. */
   location: string | null;
+  /** Map position of the club (GolfCourseAPI) — absent on courses saved
+   * before this existed, which simply get no GPS distances. */
+  latitude?: number | null;
+  longitude?: number | null;
 }
 
 /** Courses only exist once a host has searched GolfCourseAPI and picked a

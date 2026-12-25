@@ -32,7 +32,7 @@ interface GolfApiCourseDetail {
   id: string;
   club_name: string;
   course_name: string;
-  location: { city?: string; state?: string; country?: string };
+  location: { city?: string; state?: string; country?: string; latitude?: number; longitude?: number };
   tees: { male?: GolfApiTee[]; female?: GolfApiTee[] };
 }
 
@@ -88,6 +88,10 @@ function formatLocation(location: { city?: string; state?: string; country?: str
   return parts.length > 0 ? parts.join(", ") : null;
 }
 
+function finiteOrNull(n: unknown): number | null {
+  return typeof n === "number" && Number.isFinite(n) ? n : null;
+}
+
 function teeKey(gender: "male" | "female", teeName: string): string {
   return `${gender}:${teeName}`;
 }
@@ -123,6 +127,10 @@ export async function fetchGolfCourseTees(id: string): Promise<CourseTees> {
 export interface ResolvedTee {
   name: string;
   location: string | null;
+  /** The club's map position, when GolfCourseAPI has one — used for the
+   * weather lookup and to find the course's holes on the map. */
+  latitude: number | null;
+  longitude: number | null;
   teeLabel: string;
   courseRating: number;
   slopeRating: number;
@@ -150,6 +158,8 @@ export async function fetchGolfCourseTeeDetail(
   return {
     name: courseDisplayName(course.club_name, course.course_name),
     location: formatLocation(course.location),
+    latitude: finiteOrNull(course.location.latitude),
+    longitude: finiteOrNull(course.location.longitude),
     teeLabel: teeLabel(gender, tee.tee_name),
     courseRating: tee.course_rating,
     slopeRating: tee.slope_rating,

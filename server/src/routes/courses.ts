@@ -60,6 +60,8 @@ coursesRouter.get("/:id/tee", async (req, res) => {
       courseRating: tee.courseRating,
       slopeRating: tee.slopeRating,
       location: tee.location,
+      latitude: tee.latitude,
+      longitude: tee.longitude,
     };
     registerCourse(course);
     res.json(course);

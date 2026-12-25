@@ -838,6 +838,8 @@ export function serializeRoomState(room: Room): RoomStateForClient {
         courseRating: course.courseRating,
         slopeRating: course.slopeRating,
         location: course.location ?? null,
+        latitude: course.latitude ?? null,
+        longitude: course.longitude ?? null,
       }
     : null;
   return {
